@@ -402,7 +402,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     engine.onerror = (e) => {
       if (e.error === "model-failed") {
         stop(
-          "On-device speech could not load. Try browser speech in Hello Jarvis.",
+          "On-device speech could not load. Try browser speech in Voice assistant.",
         );
         return;
       }
@@ -416,7 +416,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       ) {
         stop(
           e.error === "language-not-supported"
-            ? "Choose another English variant in Hello Jarvis."
+            ? "Choose another English variant in Voice assistant."
             : e.error.includes("not-allowed")
               ? "Allow microphone and speech access, then enable Jarvis again."
               : "Check microphone and English speech support, then retry.",
@@ -464,7 +464,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       start();
     };
     if (dictate && enabled) return single();
-    modal("Hello Jarvis");
+    modal("English voice assistant");
     const engineLabel = node(
       "label",
       { textContent: "Speech recognition" },
