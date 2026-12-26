@@ -1,6 +1,7 @@
 import { configureAds } from "./ads";
 configureAds();
 import "./style.css";
+import "./interactions.js";
 import { list, categories } from "./catalog";
 import { disabled } from "./settings";
 import { $, all, el, v, read, write, t, p, error, node, button } from "./ui";
@@ -192,6 +193,9 @@ function refresh() {
       "aria-pressed",
       b.classList.toggle("saved", favorites.includes(id)),
     );
+    b.dataset.tip = favorites.includes(id)
+      ? "Remove from favorites"
+      : "Add to favorites";
     b.onclick = () => favorite(id, !favorites.includes(id));
   });
   if (current) return;
@@ -262,18 +266,24 @@ if (search) {
     },
     { passive: false },
   );
-  window.onhashchange = () => {
+  function switchDirectory() {
     filter = 0;
     search.value = "";
     refresh();
-    el("tools").scrollIntoView();
-  };
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "/" && e.target !== search) {
+    $(".filters").scrollLeft = 0;
+    window.scrollTo(0, 0);
+  }
+  all(".navlink").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      if (e.button !== 0 || e.ctrlKey || e.shiftKey || e.metaKey || e.altKey)
+        return;
       e.preventDefault();
-      search.focus();
-    }
-  });
+      if (location.href !== a.href) history.pushState(null, "", a.href);
+      switchDirectory();
+    }),
+  );
+  window.addEventListener("popstate", switchDirectory);
+  window.addEventListener("hashchange", switchDirectory);
 }
 let examples = {
   calculator: "Add 2 and 3",

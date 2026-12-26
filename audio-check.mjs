@@ -61,8 +61,10 @@ async function status(text) {
 }
 try {
   await page.goto(base);
-  await page.click("#voice");
+  await page.click("#voiceSettings");
   await page.selectOption("#speechEngine", "local");
+  await page.getByText("Save voice settings", { exact: true }).click();
+  await page.click("#voice");
   await page.click("#message .primary");
   await say("wake");
   await status("Listening for commands");

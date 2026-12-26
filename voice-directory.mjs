@@ -59,8 +59,10 @@ const state = async (s) =>
   );
 try {
   await page.goto(base);
-  await page.click("#voice");
+  await page.click("#voiceSettings");
   await page.selectOption("#speechEngine", "browser");
+  await page.getByText("Save voice settings", { exact: true }).click();
+  await page.click("#voice");
   await page.click("#message .primary");
   let checked = 0,
     total = 0;

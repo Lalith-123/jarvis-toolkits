@@ -402,7 +402,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     engine.onerror = (e) => {
       if (e.error === "model-failed") {
         stop(
-          "On-device speech could not load. Try browser speech in Voice assistant.",
+          "On-device speech could not load. Try browser speech in Voice settings.",
         );
         return;
       }
@@ -416,7 +416,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       ) {
         stop(
           e.error === "language-not-supported"
-            ? "Choose another English variant in Voice assistant."
+            ? "Choose another English variant in Voice settings."
             : e.error.includes("not-allowed")
               ? "Allow microphone and speech access, then enable Jarvis again."
               : "Check microphone and English speech support, then retry.",
@@ -464,7 +464,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       start();
     };
     if (dictate && enabled) return single();
-    modal("English voice assistant");
+    modal(dictate ? "Voice input" : "Voice settings");
     const engineLabel = node(
       "label",
       { textContent: "Speech recognition" },
@@ -491,44 +491,22 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     mode.onchange = describe;
     describe();
     if (!dictate) {
-      node(
-        "p",
-        {
-          textContent:
-            "Hands-free keeps the microphone on in this visible tab, including standby. Say “Hey Jarvis”, “Hi Jarvis” or “Hello Jarvis”, then a command. Say “voice help” for commands. After a quiet period or “go to sleep”, Jarvis returns to standby. Use Mic off to stop completely.",
-        },
-        msg,
-      );
-      const setting = node(
-        "label",
-        { textContent: "Return to standby after" },
-        msg,
-      );
-      const delay = node("select", { id: "quietTime" }, setting);
-      for (const [ms, title] of [
-        [15000, "15 seconds"],
-        [30000, "30 seconds"],
-        [60000, "1 minute"],
-        [300000, "5 minutes"],
-        [900000, "15 minutes"],
-      ])
-        delay.add(new Option(title, ms, false, ms === timeout));
-      delay.onchange = () => setDelay(Number(delay.value));
       button(
-        enabled ? "Listen now" : "Enable hands-free",
+        "Save voice settings",
         () => {
-          dialog.close();
-          detach();
-          once = null;
-          shortEnds = 0;
-          applySettings(mode, locale);
-          if (enabled) activate();
-          else {
-            enabled = true;
-            until = 0;
-            store();
+          if (once) {
+            once = null;
+            detach();
+            display();
           }
-          start();
+          applySettings(mode, locale);
+          dialog.close();
+          if (enabled) {
+            detach();
+            store();
+            start();
+          }
+          toast("Voice settings saved");
         },
         msg,
         "primary",
@@ -586,8 +564,66 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
         dictate ? "primary" : "",
       );
   }
-  mic.onclick = () => options();
-  if (el("talk")) el("talk").onclick = () => (enabled ? activate() : options());
+  el("voiceSettings").onclick = () => options();
+  function standbyOptions() {
+    if (!API && !localAvailable) return options();
+    modal("Hello Jarvis");
+    msg.classList.add("standby");
+    dialog.addEventListener("close", () => msg.classList.remove("standby"), {
+      once: true,
+    });
+    const symbol = mic.querySelector("svg").cloneNode(true);
+    msg.firstElementChild.prepend(symbol);
+    const setting = node(
+      "label",
+      { textContent: "Return to standby after" },
+      msg,
+    );
+    const delay = node("select", { id: "quietTime" }, setting);
+    for (const [ms, title] of [
+      [15000, "15 seconds"],
+      [30000, "30 seconds"],
+      [60000, "1 minute"],
+      [300000, "5 minutes"],
+      [900000, "15 minutes"],
+    ])
+      delay.add(new Option(title, ms, false, ms === timeout));
+
+    if (!enabled)
+      node(
+        "p",
+        {
+          className: "mic-note",
+          textContent: useLocal
+            ? "The microphone stays on in this tab. On-device speech downloads about 40 MB on first use."
+            : "The microphone stays on in this tab. Your browser may send audio to its speech provider.",
+        },
+        msg,
+      );
+    button(
+      enabled ? "Save" : "Enable hands-free",
+      () => {
+        setDelay(Number(delay.value));
+        dialog.close();
+        if (enabled) {
+          toast("Standby time saved");
+          return;
+        }
+        detach();
+        once = null;
+        shortEnds = 0;
+        enabled = true;
+        until = 0;
+        store();
+        start();
+      },
+      msg,
+      "primary",
+    );
+  }
+  mic.onclick = standbyOptions;
+  if (el("talk"))
+    el("talk").onclick = () => (enabled ? activate() : standbyOptions());
   window.listen = options;
   function pause() {
     resetActions();

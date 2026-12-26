@@ -108,8 +108,7 @@ export function makeControls({
         nextSearch = true;
         toast("What should I search for?");
       }
-    } else if (action.top) window.scrollTo(0, 0);
-    else el("tools").scrollIntoView();
+    } else window.scrollTo(0, 0);
   }
   if (!current) {
     let saved = sessionStorage.getItem(homeKey);
