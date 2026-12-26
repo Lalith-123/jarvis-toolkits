@@ -52,6 +52,8 @@ const allowed = (e) =>
 const homeKey = "jarvis:home-action";
 export function makeControls({
   current,
+  tools,
+  favorite,
   command,
   toast,
   dialog,
@@ -305,6 +307,18 @@ export function makeControls({
         .replace(/^please\s+/i, ""),
       s = clean(text);
     if (!s) return;
+    if (!/^(?:type|write|append|dictate|insert|enter) /.test(s)) {
+      s = s
+        .replace(/\b(p d f|pee dee eff)\b/g, "pdf")
+        .replace(/\bq r\b/g, "qr")
+        .replace(/\b(?:c s s)\b/g, "css")
+        .replace(/\bs v g\b/g, "svg")
+        .replace(/\bp n g\b/g, "png")
+        .replace(/\b(?:j p g|j peg)\b/g, "jpeg")
+        .replace(/\bhtml five\b/g, "html")
+        .replace(/\b(?:he x|h e x)\b/g, "hex")
+        .replace(/\bs e o\b/g, "seo");
+    }
     if (
       /^(cancel|never mind|nevermind|close|close help|close dialog|dismiss|hide help)$/.test(
         s,
@@ -334,6 +348,65 @@ export function makeControls({
     if (/^(show numbers|number controls|show labels|show controls)$/.test(s))
       return listNumbers();
     if (/^(hide numbers|hide labels|hide controls)$/.test(s)) return hide();
+    s = s
+      .replace(/^(?:can you |could you |would you |please )+/, "")
+      .replace(/ please$/, "")
+      .replace(/\bfavou?rites?\b/g, "favorites")
+      .replace(/\bfavou?rite s\b/g, "favorites")
+      .replace(/\bbookmarks?\b/g, "favorites");
+    if (
+      /^(?:open |show |show me |take me to |go to |navigate to |view |display |click |click on )?(?:(?:the|my|me|all) )*(?:favorites|starred)(?: tools| list| section| page| tab)?$/.test(
+        s,
+      )
+    ) {
+      reset();
+      return home({ group: "favorites" });
+    }
+    if (
+      !/^(?:type|enter|append|search|find|write|dictate) /.test(s) &&
+      (/\bfavorites\b/.test(s) || /^(?:unstar|star|unfavou?rite) /.test(s))
+    ) {
+      const remove =
+        /^(?:unstar|unfavou?rite|remove|delete|take off|unmark)/.test(s);
+      let target = s
+        .replace(
+          /^(?:add|save|mark|set|put|make|remove|delete|take off|unmark|star|unstar|unfavou?rite|favorites|pin)\s+/,
+          "",
+        )
+        .replace(
+          /(?:^| )(?:(?:as|to|from|in|into|under|on|off|out of) )?(?:(?:a|my|the|an) )?favorites(?: list| section| tab)?$/,
+          "",
+        )
+        .replace(/^(?:the |my )/, "")
+        .replace(/ tool$/, "")
+        .trim();
+      let visibleTools = all("article:not([hidden])");
+      let id;
+      if (
+        !target ||
+        /^(?:it|this|that|current|this one|that one|tool|this page|current page)$/.test(
+          target,
+        )
+      )
+        id =
+          current?.id ||
+          (visibleTools.length === 1 ? visibleTools[0].dataset.id : null);
+      else {
+        let idx = number(target.replace(/ (?:one|result|tool)$/, ""));
+        if (idx > 0) id = visibleTools[idx - 1]?.dataset.id;
+        else {
+          let direct = tools.find((a) =>
+            [clean(a.name), a.id].includes(target),
+          );
+          let hit = rank(target)[0];
+          id = direct?.id || hit?.a.id;
+        }
+      }
+      if (!id)
+        return toast("Name a tool, for example “Add calculator to favorites”.");
+      return favorite(id, !remove);
+    }
+    if (current?.id === "clock" && window.handle?.(s)) return;
     let nav = s.replace(
       /^(?:open|show|take me to|go to|go|navigate to|view|display) (?:the |my )?/,
       "",
@@ -360,6 +433,18 @@ export function makeControls({
       nextSearch = false;
       return home({ query: q ? q[1] || "" : text, focus: !!q && !q[1] });
     }
+    if (/^(open|launch|show|navigate to|go to|take me to|view) /.test(s)) {
+      const exact = tools.find(
+        (t) =>
+          clean(t.name) === nav ||
+          t.id === nav ||
+          clean(t.name).replace(/ and /g, " ") === nav,
+      );
+      if (exact) {
+        if (current?.id !== exact.id) location.href = link(exact, 0);
+        return;
+      }
+    }
     let category = categories.findIndex(
       (c) => clean(c) === nav.replace(/ category$/, ""),
     );
@@ -384,19 +469,6 @@ export function makeControls({
       return command(s.includes("dark") ? "dark mode" : "light mode");
     if (!current && /^(?:switch to |show |use )?(list|grid) view$/.test(s))
       return el("grid").classList.toggle("compact", s.includes("list"));
-    if (
-      /^((add|remove) (this |current )?(tool )?(to |from )?(my )?(favorites|favourites)|favorite this tool|unfavorite this tool)$/.test(
-        s,
-      )
-    ) {
-      let star = $(".intro .star") || $("article:not([hidden]) .star");
-      if (
-        star &&
-        star.classList.contains("saved") !== !/^(remove|unfavorite)/.test(s)
-      )
-        star.click();
-      return;
-    }
     let match = s.match(
       /^(?:open|select|choose|click)(?: the)? (?:result |tool )?([\w ]+?)(?: result| tool| one)?$/,
     );
@@ -516,6 +588,39 @@ export function makeControls({
       if (target.a.id !== current?.id) location.href = link(target.a, 0);
       return;
     }
+    let media = $("#panel audio,#panel video");
+    if (media) {
+      if (/^(play|resume)( the)?( audio| video| media)?$/.test(s))
+        return media.play().catch(() => toast("Tap Play to allow playback."));
+      if (/^(pause|stop)( the)?( audio| video| media)?$/.test(s)) {
+        media.pause();
+        if (s.startsWith("stop")) media.currentTime = 0;
+        return;
+      }
+      if (/^(mute|unmute)( the)?( audio| video| media)?$/.test(s)) {
+        media.muted = s.startsWith("mute");
+        return;
+      }
+      let seek = s.match(
+        /^(?:skip|seek|jump|rewind)(?: to| forward| back)? (.+) seconds?$/,
+      );
+      if (seek && Number.isFinite(number(seek[1]))) {
+        media.currentTime = Math.max(
+          0,
+          (s.includes(" to ") ? 0 : media.currentTime) +
+            (/rewind|back/.test(s) ? -1 : 1) * number(seek[1]),
+        );
+        return;
+      }
+    }
+    if (
+      /^(?:run|apply|process|submit|go ahead|calculate|start processing)$/.test(
+        s,
+      )
+    ) {
+      const action = all("#panel .primary").filter(visible);
+      if (action.length === 1) return choose(action[0]);
+    }
     const local = s
       .replace(
         /^(?:click|tap|press|select|choose|use|switch to|open|focus|check|uncheck)(?: on)? (?:the )?/,
@@ -538,6 +643,12 @@ export function makeControls({
       (b) =>
         clean(label(b)) === local || b.textContent.trim() === aliases[local],
     );
+    if (
+      !b &&
+      /^(?:click|press|tap|select|choose) /.test(s) &&
+      Number.isFinite(number(local))
+    )
+      b = buttons.find((e) => e.textContent.trim() === String(number(local)));
     if (!b && local.endsWith(" mode"))
       b = buttons.find((b) => clean(label(b)) === local.slice(0, -5));
     if (b) return choose(b);
@@ -570,6 +681,15 @@ export function makeControls({
       current?.id !== "text"
     )
       return toast("Say “show numbers” and choose the control.");
+    if (
+      current?.id === "calculator" &&
+      /^(?:what s |calculate |what is |[a-z0-9]+ (?:plus|minus|times|divided by|multiplied by) )/.test(
+        s,
+      )
+    )
+      return command(
+        "calculate " + text.replace(/^(?:what.s |what is |calculate )/i, ""),
+      );
     command(text);
   };
 }

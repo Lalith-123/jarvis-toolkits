@@ -66,6 +66,7 @@ el("clear").onclick = () => {
 const norm = (s) =>
   s
     .toLowerCase()
+    .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 function rank(q) {
@@ -158,6 +159,32 @@ function rank(q) {
 }
 let link = (a, i) => base + a.id + "/" + (i > 0 ? "?mode=" + i : "");
 let search = el("search");
+function favorite(id, add) {
+  let tool = tools.find((a) => a.id === id);
+  if (!tool) return;
+  const updated = add
+    ? [id, ...favorites.filter((x) => x !== id)]
+    : favorites.filter((x) => x !== id);
+  try {
+    write("favorites", updated);
+  } catch {
+    toast("Allow site storage to save favorites.");
+    return;
+  }
+  favorites = updated;
+  refresh();
+  toast(tool.name + (add ? " added to Favorites" : " removed from Favorites"));
+}
+window.addEventListener("pageshow", () => {
+  favorites = read("favorites") || [];
+  refresh();
+});
+window.addEventListener("storage", (event) => {
+  if (event.key === "jarvis:favorites") {
+    favorites = read("favorites") || [];
+    refresh();
+  }
+});
 function refresh() {
   all(".star").forEach((b) => {
     let id = b.closest("article")?.dataset.id || t();
@@ -165,13 +192,7 @@ function refresh() {
       "aria-pressed",
       b.classList.toggle("saved", favorites.includes(id)),
     );
-    b.onclick = () => {
-      favorites = favorites.includes(id)
-        ? favorites.filter((x) => x !== id)
-        : [id, ...favorites];
-      write("favorites", favorites);
-      refresh();
-    };
+    b.onclick = () => favorite(id, !favorites.includes(id));
   });
   if (current) return;
   let group = location.hash.slice(1),
@@ -194,6 +215,10 @@ function refresh() {
   el("count").textContent =
     matches.length + " tool" + (matches.length === 1 ? "" : "s");
   el("empty").hidden = !!matches.length;
+  el("empty").textContent =
+    group === "favorites" && !favorites.length
+      ? "No favorites yet. Say “Add calculator to favorites” or tap a star."
+      : "No matching tools. Try another term or category.";
   $("h2").textContent = ids
     ? group === "favorites"
       ? "Favorites"
@@ -281,6 +306,7 @@ function command(raw) {
   if (s === "go back") return history.back();
   if (s === "download" || s === "download the result")
     return $("#downloads a")?.click();
+  if (current?.id === "clock" && window.handle?.(s)) return;
   if (/(toss|flip).*coin|roll.*(die|dice)|spin.*wheel|pick a number/.test(s)) {
     id = "random";
     idx = s.includes("roll")
@@ -369,6 +395,8 @@ import { makeControls } from "./controls";
 const voiceCommand = makeControls({
   current,
   command,
+  tools,
+  favorite,
   toast,
   modal,
   dialog,

@@ -168,10 +168,30 @@ export default function ({ id, features }, i) {
           p.oninput = null;
         };
         window.handle = (s) => {
-          if (/pause|stop /.test(s)) {
-            pause();
-            return true;
-          }
+          s = s
+            .trim()
+            .replace(/^please /, "")
+            .replace(/\bstop watch\b/g, "stopwatch")
+            .replace(/\b(?:paws|pose)\b/g, "pause")
+            .replace(/\bre set\b/g, "reset")
+            .replace(/^started /, "start ");
+          const action = s.match(
+            /^(?:(?:click|press|hit) )?(?:the )?(?:(?:timer|stopwatch|countdown|clock|pomodoro) )?(pause|hold|stop|freeze|resume|continue|unpause|restart|reset|start|begin|set|cancel|lap)\b(.*)$/,
+          );
+          if (!action) return false;
+          let [, verb, target] = action;
+          if (
+            target &&
+            !/^(?: (?:the|a|an|my|this|current|your|running|active|stopwatch|timer|clock|countdown|it|pomodoro|now|please|button|time|again|on|for|to|from|back|of|and|at|zero|over|minute|second|hour|minutes|seconds|hours|mins?|secs?|[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|hundred))*$/.test(
+              target,
+            )
+          )
+            return false;
+          if (
+            verb === "set" &&
+            !/\b(?:timer|countdown|minutes?|seconds?|hours?)\b/.test(s)
+          )
+            return false;
           if (
             (s.includes("stopwatch") && j !== 1) ||
             (s.includes("timer") && j === 1)
@@ -179,24 +199,53 @@ export default function ({ id, features }, i) {
             el("modes").children[j === 1 ? 0 : 1].click();
             return window.handle(s);
           }
-          let a = s
-            .replace(/\bone\b/, "1")
-            .replace(/\btwo\b/, "2")
-            .match(/(\d+) (seconds?|minutes?|hours?)/);
-          if (a && el("min")) {
-            el("min").value = a[2].startsWith("hour")
-              ? a[1] * 60
-              : a[2].startsWith("min")
-                ? a[1]
-                : 0;
-            el("sec").value = a[2].startsWith("sec") ? a[1] : 0;
-            reset();
-          }
-          if (a || /start|resume/.test(s)) {
-            start();
+          if (["pause", "hold", "stop", "freeze"].includes(verb)) {
+            pause();
             return true;
           }
-          return false;
+          if (["reset", "cancel"].includes(verb)) {
+            reset();
+            status.textContent = "Ready";
+            return true;
+          }
+          if (verb === "lap") {
+            if (j === 1) row.lastElementChild.click();
+            return true;
+          }
+          if (verb === "restart") reset();
+          const names =
+            "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+              " ",
+            );
+          let sum = 0,
+            quantity = 0,
+            hasTime = false;
+          for (let w of target.trim().split(/\s+/)) {
+            if (/^\d+$/.test(w)) quantity = Number(w);
+            else if (names.includes(w)) quantity += names.indexOf(w);
+            else if (
+              ["twenty", "thirty", "forty", "fifty", "sixty"].includes(w)
+            )
+              quantity +=
+                20 +
+                10 * ["twenty", "thirty", "forty", "fifty", "sixty"].indexOf(w);
+            else if (w === "hundred") quantity *= 100;
+            else if (/^(sec|second|min|minute|hour)s?$/.test(w)) {
+              sum +=
+                (quantity || 1) *
+                (w.startsWith("hour") ? 3600 : w.startsWith("min") ? 60 : 1);
+              quantity = 0;
+              hasTime = true;
+            }
+          }
+          if (hasTime && el("min")) {
+            if (/^set (minutes|seconds) to/.test(s)) return false;
+            el("min").value = Math.floor(sum / 60);
+            el("sec").value = sum % 60;
+            reset();
+          }
+          start();
+          return true;
         };
       } else if (id === "dates") {
         let now = new Date(),

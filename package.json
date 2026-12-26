@@ -48,6 +48,7 @@
     "prettier": "^3.10.3",
     "qrcode": "^1.5.4",
     "turndown": "^7.2.5",
+    "vosk-browser": "^0.0.8",
     "xlsx": "^0.18.5",
     "yaml": "^2.9.1"
   },

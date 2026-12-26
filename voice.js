@@ -1,8 +1,9 @@
+import { LocalSpeech } from "./local-voice";
 import "./voice.css";
 import { el, node, button } from "./ui";
 
 const wake =
-  /^(?:hey|hi|hello|okay|ok)[\s,!.:-]+(?:jarvis|jarves|jervis|jarvice|jar vis)\b[\s,!.?:-]*/i;
+  /^(?:(?:hey|hay|hi|hello|okay|ok|a|he|hey there)[\s,!.:-]+)?(?:jarvis|jarves|jervis|jarvice|jar vis|jar viz|jar vizs|jar vs|jarv is|jarviss|jarvys|javis|javas)\b[\s,!.?:-]*/i;
 const sleep =
   /^(?:go to sleep|sleep|take a rest|take a break|stand by|standby|stop listening|goodbye|bye|thank you|thanks)(?: jarvis)?$/i;
 const off =
@@ -16,6 +17,17 @@ try {
 
 export function installVoice({ command, toast, modal, dialog, msg }) {
   const API = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const localAvailable = !!(
+    navigator.mediaDevices?.getUserMedia &&
+    window.AudioContext &&
+    window.WebAssembly
+  );
+  const engineKey = "jarvis:speech-mode";
+  let useLocal = localAvailable;
+  try {
+    useLocal =
+      localAvailable && sessionStorage.getItem(engineKey) !== "browser";
+  } catch {}
   const synth = window.speechSynthesis;
   const panel = node(
     "section",
@@ -24,6 +36,14 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   );
   document.querySelector("header").after(panel);
   const label = node("span", { role: "status" }, panel);
+  const indicator = node("small", { id: "heard", hidden: true }, panel);
+  let clearHeard;
+  function heard(text) {
+    clearTimeout(clearHeard);
+    indicator.hidden = false;
+    indicator.textContent = text;
+    clearHeard = setTimeout(() => (indicator.hidden = true), 4400);
+  }
   const mic = el("voice");
   mic.setAttribute("aria-label", "Voice assistant");
   let enabled = false,
@@ -52,6 +72,10 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   };
   function route(raw) {
     let choice = raw
+      .replace(/\bfifteen\b/gi, "15")
+      .replace(/\bthirty\b/gi, "30")
+      .replace(/\bone\b/gi, "1")
+      .replace(/\bfive\b/gi, "5")
       .toLowerCase()
       .match(
         /^(?:set |change )?(?:the )?(?:standby|sleep|inactivity) (?:delay|timeout|time)(?: to)? (15 seconds|30 seconds|1 minute|5 minutes|15 minutes)$/,
@@ -67,8 +91,10 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   }
   function store() {
     try {
-      if (enabled) sessionStorage.setItem(key, String(until));
-      else sessionStorage.removeItem(key);
+      if (enabled) {
+        sessionStorage.setItem(key, String(until));
+        sessionStorage.setItem(engineKey, useLocal ? "local" : "browser");
+      } else sessionStorage.removeItem(key);
     } catch {}
   }
   function display() {
@@ -120,10 +146,18 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       synth.cancel();
     }
     display();
+    indicator.hidden = true;
     if (message) toast(message);
   }
   button("Mic off", () => stop("Microphone off"), panel);
-  const help = button("Commands", () => command("voice help"), panel);
+  button(
+    "Commands",
+    () => {
+      if (enabled) activate();
+      command("voice help");
+    },
+    panel,
+  );
 
   window.addEventListener("jarvis-mic-off", () => stop("Microphone off"));
   function resetActions() {
@@ -169,10 +203,12 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     clearTimeout(deadline);
     until = 0;
     store();
-    detach();
+    if (rec?.local) rec.mute(true);
+    else detach();
     const text = "Say “Hey Jarvis” to speak to me again.";
     toast(text);
     if (!synth || !window.SpeechSynthesisUtterance || paused) {
+      rec?.mute?.(false);
       display();
       startLater();
       return;
@@ -183,8 +219,9 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       if (utterance !== u) return;
       clearTimeout(voiceGuard);
       utterance = null;
+      if (rec?.local) rec.mute(false);
+      else startLater(220);
       display();
-      startLater(220);
     };
     u.onend = u.onerror = finish;
     voiceGuard = setTimeout(() => {
@@ -223,7 +260,15 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       stop("Microphone off");
       return;
     }
-    if (!summoned && !until) return;
+    if (!summoned && !until) {
+      heard("Waiting for “Hey Jarvis”");
+      return;
+    }
+    if (
+      s &&
+      !/^(type|dictate|enter|append|write|insert|set password) /i.test(s)
+    )
+      heard("Heard “" + s.slice(0, 65) + "”");
     if (sleep.test(s)) {
       rest();
       return;
@@ -248,7 +293,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   }
   function start() {
     if (
-      !API ||
+      (!API && !useLocal) ||
       paused ||
       rec ||
       (!ready && !once) ||
@@ -258,12 +303,27 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     )
       return;
 
-    let engine = (rec = new API());
+    let engine = (rec = useLocal ? new LocalSpeech() : new API());
+    engine.progress = (text) => {
+      if (engine === rec) label.textContent = text;
+    };
+    engine.pulse = () => {
+      lastEvent = Date.now();
+    };
+    engine.level = () => {
+      panel.dataset.signal = "yes";
+      clearTimeout(engine.light);
+      engine.light = setTimeout(() => delete panel.dataset.signal, 320);
+    };
+    engine.onblocked = () => {
+      label.onclick = () => engine.ctx.resume();
+    };
     const born = (lastEvent = Date.now());
     engine.lang = "en-US";
     engine.continuous = enabled && !once;
     engine.interimResults = enabled && !once;
     engine.onstart = () => {
+      label.onclick = null;
       started = true;
       lastEvent = Date.now();
       display();
@@ -296,6 +356,12 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       }
     };
     engine.onerror = (e) => {
+      if (e.error === "model-failed") {
+        stop(
+          "On-device speech could not load. Try browser speech in Voice assistant.",
+        );
+        return;
+      }
       if (
         [
           "not-allowed",
@@ -337,11 +403,13 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     }
   }
   function options(dictate) {
-    if (!API)
+    if (!API && !localAvailable)
       return modal(
         "Voice input is unavailable here. Try a supported browser or type a command in search.",
       );
+    let mode;
     const single = () => {
+      if (mode) useLocal = mode.value === "local";
       dialog.close();
       detach();
       once = dictate || ((raw) => route(raw.replace(wake, "")));
@@ -349,11 +417,20 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     };
     if (dictate && enabled) return single();
     modal("English voice assistant");
+    const engineLabel = node(
+      "label",
+      { textContent: "Speech recognition" },
+      msg,
+    );
+    mode = node("select", { id: "speechEngine" }, engineLabel);
+    if (localAvailable) mode.add(new Option("On device · English", "local"));
+    if (API) mode.add(new Option("Browser speech service", "browser"));
+    mode.value = useLocal ? "local" : "browser";
     node(
       "p",
       {
         textContent:
-          "Your browser may send audio to its speech service. Avoid sensitive conversations. Jarvis does not save recordings.",
+          "On-device recognition downloads about 40 MB on first use and processes speech locally. Browser speech may send audio to its provider. Jarvis does not save recordings.",
       },
       msg,
     );
@@ -388,6 +465,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
           detach();
           once = null;
           shortEnds = 0;
+          useLocal = mode.value === "local";
           if (enabled) activate();
           else {
             enabled = true;
@@ -435,7 +513,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     display();
   }
   function resume() {
-    if (!ready || document.hidden || !API) return;
+    if (!ready || document.hidden || (!API && !localAvailable)) return;
     paused = false;
     let saved = null;
     try {
@@ -470,7 +548,11 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     if (!enabled || paused || utterance) return;
     const now = Date.now();
     // Recycle a silent service, including engines that never deliver onend.
-    if (rec && now - lastEvent > (started ? 62000 : 9000)) {
+    if (
+      rec &&
+      now - lastEvent >
+        (rec.local ? (started ? 9000 : 160000) : started ? 62000 : 9000)
+    ) {
       reconnect();
       return;
     }
@@ -486,10 +568,13 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
 
     if (busy === speaking) return;
     speaking = busy;
-    if (busy) detach();
-    else {
+    if (busy) {
+      if (rec?.local) rec.mute(true);
+      else detach();
+    } else {
       if (until) activate();
-      startLater(450);
+      if (rec?.local) rec.mute(false);
+      else startLater(450);
     }
     display();
   }, 150);

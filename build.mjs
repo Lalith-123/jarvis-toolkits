@@ -31,6 +31,9 @@ await build({
   },
 });
 const write = (p, s) => fs.writeFileSync("dist/" + p, s);
+fs.copyFileSync("jarvis-en-015.tar.gz", "dist/jarvis-en-015.tar.gz");
+fs.copyFileSync("node_modules/vosk-browser/dist/vosk.js", "dist/vosk-008.js");
+fs.copyFileSync("voice-license.txt", "dist/voice-license.txt");
 const logo =
   '<svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="12" fill="#6844f5"/><path d="M12 12h16v10a8 8 0 1 1-16 0h5a3 3 0 1 0 6 0v-5H12z" fill="white"/><circle cx="14" cy="14.5" r="2.5" fill="#ffe171"/></svg>';
 write("logo.svg", logo);
@@ -99,6 +102,7 @@ console.log(counter, "pages");
 
 const deps = JSON.parse(fs.readFileSync("package.json")).dependencies;
 let notices =
+  "Vosk English speech model 0.15 – see voice-license.txt for license and source.\n" +
   "Third-party software. See package-lock.json in https://github.com/Lalith-123/jarvis-toolkits for exact versions. FFmpeg WebAssembly source and build instructions: https://github.com/ffmpegwasm/ffmpeg.wasm and https://github.com/ffmpegwasm/ffmpeg.wasm-core\n";
 for (let name of Object.keys(deps)) {
   let path = "node_modules/" + name + "/",

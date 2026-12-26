@@ -56,6 +56,7 @@ try {
   await page.goto(base);
   assert.equal(await page.evaluate(() => window.starts), 0);
   await page.click("#voice");
+  await page.selectOption("#speechEngine", "browser");
   await page.getByText("Enable hands-free", { exact: true }).click();
   await state("Standby");
   await say("open calculator");
@@ -149,11 +150,13 @@ try {
   await page.waitForSelector("#panel button");
   assert.equal(await page.evaluate(() => window.starts), 0);
   await page.click("#voice");
+  await page.selectOption("#speechEngine", "browser");
   await page.getByText("Speak once", { exact: true }).click();
   await say("open calculator");
   await page.waitForSelector("#expression");
   assert.equal(await page.evaluate(() => window.starts), 0);
   await page.click("#voice");
+  await page.selectOption("#speechEngine", "browser");
   await page.getByText("Enable hands-free", { exact: true }).click();
   // Jump the page clock through both the longer inactivity period and a silent tab.
   await page.clock.install();
