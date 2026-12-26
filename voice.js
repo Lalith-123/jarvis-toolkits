@@ -1,13 +1,18 @@
 import "./voice.css";
 import { el, node, button } from "./ui";
 
-const wake = /^(?:hey|hi|hello|okay|ok)[\s,!.:-]+jarvis\b[\s,!.?:-]*/i;
+const wake =
+  /^(?:hey|hi|hello|okay|ok)[\s,!.:-]+(?:jarvis|jarves|jervis|jarvice|jar vis)\b[\s,!.?:-]*/i;
 const sleep =
   /^(?:go to sleep|sleep|take a rest|take a break|stand by|standby|stop listening|goodbye|bye|thank you|thanks)(?: jarvis)?$/i;
 const off =
   /^(?:turn off (?:the )?(?:microphone|mic|hands[ -]?free(?: mode)?)|mic off|disable hands[ -]?free(?: mode)?)$/i;
 const key = "jarvis:hands-free";
-const timeout = 15000;
+const delayKey = "jarvis:quiet-time";
+let timeout = 15000;
+try {
+  timeout = Number(sessionStorage.getItem(delayKey)) || 15000;
+} catch {}
 
 export function installVoice({ command, toast, modal, dialog, msg }) {
   const API = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -34,6 +39,32 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     voiceGuard = 0;
   let speaking = false,
     started = false;
+  let lastEvent = 0,
+    retryAt = 0,
+    talkingSince = 0,
+    speechStart = 0;
+  const setDelay = (ms) => {
+    timeout = ms;
+    try {
+      sessionStorage.setItem(delayKey, String(ms));
+    } catch {}
+    if (until) activate();
+  };
+  function route(raw) {
+    let choice = raw
+      .toLowerCase()
+      .match(
+        /^(?:set |change )?(?:the )?(?:standby|sleep|inactivity) (?:delay|timeout|time)(?: to)? (15 seconds|30 seconds|1 minute|5 minutes|15 minutes)$/,
+      );
+    if (choice) {
+      setDelay(
+        parseInt(choice[1]) * (choice[1].includes("minute") ? 60000 : 1000),
+      );
+      toast("Standby after " + choice[1]);
+      return;
+    }
+    command(raw);
+  }
   function store() {
     try {
       if (enabled) sessionStorage.setItem(key, String(until));
@@ -51,7 +82,9 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
         : speaking
           ? "Voice reply…"
           : !started
-            ? "Starting microphone…"
+            ? retryAt > Date.now()
+              ? "Reconnecting microphone…"
+              : "Starting microphone…"
             : once
               ? "Listening once…"
               : until
@@ -60,6 +93,8 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   }
   function detach() {
     clearTimeout(retry);
+    retryAt = 0;
+    speechStart = 0;
     let old = rec;
     rec = null;
     started = false;
@@ -71,6 +106,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     }
   }
   function stop(message) {
+    resetActions();
     enabled = false;
     speaking = false;
     once = null;
@@ -87,16 +123,33 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     if (message) toast(message);
   }
   button("Mic off", () => stop("Microphone off"), panel);
+  const help = button("Commands", () => command("voice help"), panel);
+
+  window.addEventListener("jarvis-mic-off", () => stop("Microphone off"));
+  function resetActions() {
+    window.dispatchEvent(new Event("jarvis-reset-actions"));
+  }
   function startLater(ms = 300) {
     clearTimeout(retry);
-    if ((enabled || once) && !paused) retry = setTimeout(start, ms);
+    if ((enabled || once) && !paused) {
+      retryAt = Date.now() + ms;
+      retry = setTimeout(() => {
+        retryAt = 0;
+        start();
+      }, ms);
+      display();
+    }
   }
   function arm() {
     clearTimeout(deadline);
     if (!until || paused || !enabled) return;
     deadline = setTimeout(
       () => {
-        if (synth?.speaking || synth?.pending || once) {
+        if (
+          speaking ||
+          once ||
+          (speechStart && Date.now() - speechStart < 12000)
+        ) {
           deadline = setTimeout(arm, 500);
           return;
         }
@@ -112,6 +165,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     display();
   }
   function rest() {
+    resetActions();
     clearTimeout(deadline);
     until = 0;
     store();
@@ -130,10 +184,15 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       clearTimeout(voiceGuard);
       utterance = null;
       display();
-      startLater(600);
+      startLater(220);
     };
     u.onend = u.onerror = finish;
-    voiceGuard = setTimeout(finish, 8500);
+    voiceGuard = setTimeout(() => {
+      if (utterance === u) {
+        synth.cancel();
+        finish();
+      }
+    }, 6500);
     display();
     try {
       synth.speak(u);
@@ -146,7 +205,8 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       .trim()
       .replace(/[.!?]+$/, "")
       .trim();
-    if (!s || paused || utterance || synth?.speaking) return;
+    if (!s || paused || utterance || speaking) return;
+    if (/^say [“"]?hey jarvis.*speak to me again/i.test(s)) return;
     if (once) {
       const callback = once;
       once = null;
@@ -163,7 +223,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       stop("Microphone off");
       return;
     }
-    if (!summoned && (!until || Date.now() > until)) return;
+    if (!summoned && !until) return;
     if (sleep.test(s)) {
       rest();
       return;
@@ -173,17 +233,18 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       toast("I’m listening.");
       return;
     }
-    // Avoid triggering destructive, recording or sharing actions from room audio.
-    if (
-      /\b(delete|remove|clear|reset|erase|record|start recording|export|download|copy|print|share|send|upload|encrypt|decrypt)\b/i.test(
-        s,
-      )
-    ) {
-      toast("Use the on-screen control for that action.");
+    route(s);
+  }
+  function reconnect(issue = "") {
+    detach();
+    if (!enabled || once) {
+      once = null;
+      display();
+      toast(issue || "No speech detected. Try again.");
       return;
     }
-    toast(s);
-    command(s);
+    shortEnds = Math.min(6, shortEnds + 1);
+    startLater(Math.min(8000, 250 * 2 ** shortEnds));
   }
   function start() {
     if (
@@ -196,64 +257,83 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       speaking
     )
       return;
-    if (synth?.speaking || synth?.pending) {
-      startLater();
-      return;
-    }
+
     let engine = (rec = new API());
-    const born = Date.now();
+    const born = (lastEvent = Date.now());
     engine.lang = "en-US";
     engine.continuous = enabled && !once;
-    engine.interimResults = false;
-    let handled = 0;
+    engine.interimResults = enabled && !once;
     engine.onstart = () => {
       started = true;
+      lastEvent = Date.now();
       display();
     };
+    engine.onspeechstart = () => {
+      lastEvent = speechStart = Date.now();
+    };
+    engine.onspeechend = () => {
+      lastEvent = Date.now();
+      speechStart = 0;
+    };
     engine.onresult = (e) => {
+      // resultIndex is the first changed entry. Some mobile engines replace index 0.
+      lastEvent = Date.now();
+      shortEnds = 0;
       for (
-        let i = Math.max(handled, e.resultIndex || 0);
+        let i = e.resultIndex || 0;
         i < e.results.length && rec === engine;
         i++
       ) {
-        if (!e.results[i].isFinal) continue;
-        handled = i + 1;
-        shortEnds = 0;
-        hear(e.results[i][0].transcript);
+        let item = e.results[i],
+          raw = item[0].transcript.trim();
+        if (!item.isFinal) {
+          if (!once && enabled && wake.test(raw) && !until) activate();
+          if (until) speechStart = Date.now();
+          continue;
+        }
+        speechStart = 0;
+        hear(raw);
       }
     };
     engine.onerror = (e) => {
-      if (e.error === "no-speech" || e.error === "aborted") return;
-      stop(
-        e.error === "not-allowed" || e.error === "service-not-allowed"
-          ? "Allow microphone and speech access, then enable Jarvis again."
-          : "Voice input stopped (" +
-              e.error +
-              "). Tap Voice assistant to retry.",
+      if (
+        [
+          "not-allowed",
+          "service-not-allowed",
+          "language-not-supported",
+          "audio-capture",
+        ].includes(e.error)
+      ) {
+        stop(
+          e.error.includes("not-allowed")
+            ? "Allow microphone and speech access, then enable Jarvis again."
+            : "Check microphone and English speech support, then retry.",
+        );
+        return;
+      }
+      reconnect(
+        e.error === "no-speech"
+          ? "No speech detected."
+          : "Voice input interrupted. Try again.",
       );
     };
     engine.onend = () => {
       if (rec !== engine) return;
-      rec = null;
-      started = false;
-      if (once) {
-        once = null;
-        toast("No speech detected. Try again.");
+      if (once || Date.now() - born < 1500) {
+        reconnect();
+        return;
       }
-      display();
-      if (!enabled) return;
-      shortEnds = Date.now() - born < 1300 ? shortEnds + 1 : 0;
-      if (shortEnds >= 4)
-        return stop(
-          "This browser paused continuous listening. Tap Voice assistant to retry.",
-        );
-      startLater(350 + shortEnds * 500);
+      detach();
+      shortEnds = 0;
+      startLater(200);
     };
     display();
     try {
       engine.start();
-    } catch {
-      stop("Tap Voice assistant to restart microphone access.");
+    } catch (e) {
+      if (e.name === "NotAllowedError")
+        stop("Allow microphone access and enable Jarvis again.");
+      else reconnect();
     }
   }
   function options(dictate) {
@@ -264,7 +344,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     const single = () => {
       dialog.close();
       detach();
-      once = dictate || command;
+      once = dictate || ((raw) => route(raw.replace(wake, "")));
       start();
     };
     if (dictate && enabled) return single();
@@ -282,10 +362,25 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
         "p",
         {
           textContent:
-            "Hands-free keeps the microphone on in this visible tab, including standby. Say “Hey Jarvis”, “Hi Jarvis” or “Hello Jarvis”, then a command. After 15 seconds of quiet or “go to sleep”, Jarvis returns to standby. Use Mic off to stop completely.",
+            "Hands-free keeps the microphone on in this visible tab, including standby. Say “Hey Jarvis”, “Hi Jarvis” or “Hello Jarvis”, then a command. Say “voice help” for commands. After a quiet period or “go to sleep”, Jarvis returns to standby. Use Mic off to stop completely.",
         },
         msg,
       );
+      const setting = node(
+        "label",
+        { textContent: "Return to standby after" },
+        msg,
+      );
+      const delay = node("select", { id: "quietTime" }, setting);
+      for (const [ms, title] of [
+        [15000, "15 seconds"],
+        [30000, "30 seconds"],
+        [60000, "1 minute"],
+        [300000, "5 minutes"],
+        [900000, "15 minutes"],
+      ])
+        delay.add(new Option(title, ms, false, ms === timeout));
+      delay.onchange = () => setDelay(Number(delay.value));
       button(
         enabled ? "Listen now" : "Enable hands-free",
         () => {
@@ -326,6 +421,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   if (el("talk")) el("talk").onclick = () => (enabled ? activate() : options());
   window.listen = options;
   function pause() {
+    resetActions();
     paused = true;
     speaking = false;
     once = null;
@@ -372,7 +468,22 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   // Do not interpret spoken calculator answers or synthesized reading as commands.
   setInterval(() => {
     if (!enabled || paused || utterance) return;
-    const busy = !!(synth?.speaking || synth?.pending);
+    const now = Date.now();
+    // Recycle a silent service, including engines that never deliver onend.
+    if (rec && now - lastEvent > (started ? 62000 : 9000)) {
+      reconnect();
+      return;
+    }
+    if (!rec && !speaking && !retryAt) startLater(200);
+    let busy = !!(synth?.speaking || synth?.pending);
+    if (busy && !talkingSince) talkingSince = now;
+    if (!busy) talkingSince = 0;
+    if (busy && now - talkingSince > (el("voices") ? 600000 : 18000)) {
+      synth.cancel();
+      busy = false;
+      talkingSince = 0;
+    }
+
     if (busy === speaking) return;
     speaking = busy;
     if (busy) detach();
@@ -382,6 +493,9 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     }
     display();
   }, 150);
+  window.addEventListener("online", () => {
+    if (enabled && !paused && !rec) startLater(150);
+  });
   return () => {
     ready = true;
     resume();

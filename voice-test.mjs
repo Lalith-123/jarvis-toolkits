@@ -88,6 +88,62 @@ try {
   await page.waitForFunction(() =>
     document.querySelector(".big")?.textContent.includes("·"),
   );
+  await say("Open all tools");
+  await page.waitForSelector("#search");
+  await say("Search for PDF");
+  assert.equal(await page.inputValue("#search"), "PDF");
+  assert.ok((await page.locator("article:visible").count()) > 0);
+  await say("Clear search");
+  assert.equal(await page.inputValue("#search"), "");
+  await say("Search for word counter");
+  await say("Open the first result");
+  await page.waitForSelector("#input");
+  await say("Type Hello world");
+  assert.equal(await page.inputValue("#input"), "Hello world");
+  await say("Uppercase");
+  await page.waitForFunction(
+    () => document.querySelector("#input").value === "HELLO WORLD",
+  );
+  await say("Add this tool to my favorites");
+  await say("Open my favorites");
+  await page.waitForSelector("#search");
+  await say("Search for geometry calculator");
+  await say("Open result one");
+  await page.waitForSelector("#a0");
+  await say("Set radius to ten");
+  assert.equal(await page.inputValue("#a0"), "10");
+  await say("Show numbers");
+  assert.ok((await page.locator(".voice-number").count()) > 0);
+  const fieldNo = await page.evaluate(
+    () =>
+      [...document.querySelectorAll("a,button,summary,input,select,textarea")]
+        .filter(
+          (e) =>
+            e.getClientRects().length &&
+            !e.disabled &&
+            !e.closest("[hidden],#voicePanel,.ad") &&
+            !["file", "password"].includes(e.type) &&
+            !e.readOnly &&
+            e.getBoundingClientRect().width > 0,
+        )
+        .indexOf(document.querySelector("#a0")) + 1,
+  );
+  await say("Set " + fieldNo + " to 23");
+  assert.equal(await page.inputValue("#a0"), "23");
+  await say("Hide numbers");
+  await say("Hey Jarvis, go to sleep");
+  await state("Standby");
+  await page.evaluate(() => window.latest.onerror({ error: "network" }));
+  await state("Standby");
+  await say("Hey Jarvis, search for image studio");
+  await page.waitForSelector("#search");
+  assert.equal(await page.inputValue("#search"), "image studio");
+  await say("open image studio");
+  await page.waitForSelector("#format");
+  await say("set width to 800");
+  assert.equal(await page.inputValue("#w"), "800");
+  await say("choose PNG");
+  assert.equal(await page.inputValue("#format"), "png");
   await page.click("#voicePanel button");
   await page.reload();
   await page.waitForSelector("#panel button");
@@ -99,6 +155,31 @@ try {
   assert.equal(await page.evaluate(() => window.starts), 0);
   await page.click("#voice");
   await page.getByText("Enable hands-free", { exact: true }).click();
+  // Jump the page clock through both the longer inactivity period and a silent tab.
+  await page.clock.install();
+  await page.reload();
+  await state("Standby");
+  await say("Hey Jarvis, set standby timeout to 15 minutes");
+  await state("Listening for commands");
+  await page.clock.fastForward(901000);
+  await state("Standby");
+  assert.match(await page.evaluate(() => window.spoken), /Hey Jarvis/);
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(() => {
+      let rec = window.latest;
+      window.latest = null;
+      rec.onend();
+    });
+    await page.clock.fastForward(8500);
+    await state("Standby");
+  }
+  const before = await page.evaluate(() => window.starts);
+  await page.clock.fastForward(910000);
+  await page.clock.fastForward(8500);
+  await state("Standby");
+  assert.ok((await page.evaluate(() => window.starts)) > before);
+  await say("Hey Jarvis, add 2 and 7");
+  await page.waitForSelector('output:text-is("9")');
   await page.evaluate(() => window.latest.onerror({ error: "not-allowed" }));
   assert.equal(await page.isVisible("#voicePanel"), false);
   assert.deepEqual(errors, []);

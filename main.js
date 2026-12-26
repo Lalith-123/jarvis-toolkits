@@ -48,16 +48,19 @@ el("privacy").onclick = () =>
   modal(
     "No accounts, analytics, active ads or file uploads to Jarvis. Tools process content in this tab. Favorites, recent tool names, theme and planner entries use local storage on this browser. Use Clear local data to remove them. GitHub Pages handles ordinary hosting requests including IP addresses. Hands-free mode keeps the microphone active in this visible tab, even in standby. Use Mic off to stop. Voice input is optional and may send audio to your browser’s speech provider. Avoid speaking sensitive details. Downloads remain on your device.",
   );
+function clearData() {
+  Object.keys(localStorage)
+    .filter((k) => k.startsWith("jarvis:"))
+    .forEach((k) => localStorage.removeItem(k));
+  location.reload();
+}
 el("clear").onclick = () => {
   if (
     confirm(
       "Erase Jarvis preferences, favorites, history and planner entries on this browser?",
     )
   ) {
-    Object.keys(localStorage)
-      .filter((k) => k.startsWith("jarvis:"))
-      .forEach((k) => localStorage.removeItem(k));
-    location.reload();
+    clearData();
   }
 };
 const norm = (s) =>
@@ -311,6 +314,12 @@ function command(raw) {
   if (!id && current && !s.startsWith("open ") && window.handle?.(s)) return;
   if (!id && current) {
     let btn = all("#panel button,#modes button")
+      .filter(
+        (b) =>
+          !/^(?:reset|clear|delete|remove|start recording|print|erase)/i.test(
+            b.textContent,
+          ),
+      )
       .filter((b) => b.textContent.length > 1)
       .sort((a, b) => b.textContent.length - a.textContent.length)
       .find(
@@ -356,7 +365,27 @@ function command(raw) {
   } else toast("Choose a mode or action below.");
 }
 import { installVoice } from "./voice";
-const readyVoice = installVoice({ command, toast, modal, dialog, msg });
+import { makeControls } from "./controls";
+const voiceCommand = makeControls({
+  current,
+  command,
+  toast,
+  modal,
+  dialog,
+  msg,
+  refresh,
+  setFilter: (value) => (filter = value),
+  rank,
+  link,
+  clearData,
+});
+const readyVoice = installVoice({
+  command: voiceCommand,
+  toast,
+  modal,
+  dialog,
+  msg,
+});
 if (current) {
   try {
     write("recent", [t(), ...recent.filter((x) => x !== t())].slice(0, 12));
