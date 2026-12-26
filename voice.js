@@ -76,7 +76,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     clearHeard = setTimeout(() => (indicator.hidden = true), 4400);
   }
   const mic = el("voice");
-  mic.setAttribute("aria-label", "Voice assistant");
+  mic.setAttribute("aria-label", "Hello Jarvis");
   let enabled = false,
     until = 0,
     rec = null,
@@ -402,7 +402,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     engine.onerror = (e) => {
       if (e.error === "model-failed") {
         stop(
-          "On-device speech could not load. Try browser speech in Voice assistant.",
+          "On-device speech could not load. Try browser speech in Hello Jarvis.",
         );
         return;
       }
@@ -416,7 +416,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       ) {
         stop(
           e.error === "language-not-supported"
-            ? "Choose another English variant in Voice assistant."
+            ? "Choose another English variant in Hello Jarvis."
             : e.error.includes("not-allowed")
               ? "Allow microphone and speech access, then enable Jarvis again."
               : "Check microphone and English speech support, then retry.",
@@ -464,7 +464,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       start();
     };
     if (dictate && enabled) return single();
-    modal("English voice assistant");
+    modal("Hello Jarvis");
     const engineLabel = node(
       "label",
       { textContent: "Speech recognition" },
