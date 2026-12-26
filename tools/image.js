@@ -261,9 +261,10 @@ export default function ({ features }, i) {
       w = s.match(/(\d+)\s*(px|pixels)/);
     if (k) el("kb").value = k[1];
     if (w) el("w").value = w[1];
-    if (/webp|jpeg|png/.test(s))
-      el("format").value = s.match(/webp|jpeg|png/)[0];
-    if (a.files.length && k) document.querySelector("#panel .primary").click();
-    return !!(w || k);
+    let fmt = s.match(/webp|jpe?g|png|avif/);
+    if (fmt) el("format").value = fmt[0] === "jpg" ? "jpeg" : fmt[0];
+    if (a.files.length && (k || w || fmt) && !s.startsWith("open "))
+      document.querySelector("#panel .primary").click();
+    return !!(w || k || fmt);
   };
 }

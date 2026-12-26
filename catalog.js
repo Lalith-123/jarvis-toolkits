@@ -269,3 +269,39 @@ add(
   5,
   `sizes|Size Guide|shirt|pink|Compare approximate adult label sizes across regions.|Shoe sizes,Clothing sizes,US,UK,EU`,
 );
+
+add(
+  "extended",
+  4,
+  `annotate|PDF Markup|highlighter|red|Draw, highlight, sign and add notes to PDF pages.|Annotate,Draw,Highlight,Signature,Text,Flatten
+folders|Folder Analyzer|folder-tree|orange|Inspect storage by folder, find copies and export a file list.|Tree,Storage,Duplicate files,File list
+pdf-forms|PDF Forms|clipboard-list|blue|Fill standard PDF form fields and export a flattened copy.|Fill PDF,Flatten,Form fields`,
+);
+add(
+  "extended",
+  6,
+  `inspector|Media Inspector|film|purple|Preview local media, check duration and estimate bitrate.|Player,Duration,File size,Resolution,Playback speed,Frame capture,Bitrate`,
+);
+add(
+  "extended",
+  3,
+  `compare|Image Comparison|columns-2|green|Slide between two photos and inspect pixel differences.|Before and after,Compare,Pixel differences
+icons|Icon Generator|app-window|blue|Create favicon and app icon sizes from one image.|Favicon,ICO,PNG icons,App icon,Profile image`,
+);
+add(
+  "extended",
+  7,
+  `multi|Multiple Timers|alarm-clock|purple|Run named timers together and pause them independently.|Countdowns,Kitchen timers,Reminders
+flashcards|Study Cards|layers|orange|Practice questions, shuffle a deck and revisit missed answers.|Flashcards,Quiz,Spelling practice,Revision`,
+);
+add(
+  "extended",
+  8,
+  `science|Science Reference|atom|green|Explore chemical elements and calculate molecular masses.|Periodic table,Molecular weight,Element search`,
+);
+add(
+  "extended",
+  11,
+  `chess-clock|Chess Clock|clock|blue|Time two players with an optional increment per move.|Two players,Increment,Match timer
+reaction|Aim Trainer|crosshair|pink|Practice pointer accuracy and measure your reaction speed.|Aim,Click accuracy,Reflexes`,
+);

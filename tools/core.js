@@ -68,7 +68,7 @@ export default async function ({ id, features }, i) {
       "5!",
       "lcm(12,18)",
       "gcd(12,18)",
-      "composition(24)",
+      "factorize(24)",
       "[[1,2],[3,4]] * 2",
       "0xff",
     ][i];
@@ -106,6 +106,21 @@ export default async function ({ id, features }, i) {
         }
         async function calc(say = false) {
           let s = input.value
+            .replace(/factorize\((\d+)\)/g, (_, x) => {
+              let a = [],
+                k = +x;
+              if (k < 2 || k > 1e10)
+                throw Error(
+                  "Choose a positive integer between 2 and 10 billion.",
+                );
+              for (let f = 2; f * f <= k; f++)
+                while (k % f === 0) {
+                  a.push(f);
+                  k /= f;
+                }
+              if (k > 1) a.push(k);
+              return "[" + a.join(",") + "]";
+            })
             .replace(/×/g, "*")
             .replace(/÷/g, "/")
             .replace(/(\d+(?:\.\d+)?)%\s*of\s*/gi, "($1/100)*")
@@ -175,7 +190,7 @@ export default async function ({ id, features }, i) {
           );
         if (j === 2)
           line(
-            "Try det([[1,2],[3,4]]), gcd(36,24), 2 + 3i, composition(24) or 0xff.",
+            "Try det([[1,2],[3,4]]), gcd(36,24), 2 + 3i, factorize(24) or 0xff.",
           );
         let hist = line(history.join("\n"));
         hist.style.whiteSpace = "pre-line";

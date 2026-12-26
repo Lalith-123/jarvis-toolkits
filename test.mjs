@@ -44,6 +44,20 @@ try {
   }
   page.setDefaultTimeout(6000);
   await go();
+  for (let [q, path] of [
+    ["compress pdf", "pdf/?mode=13"],
+    ["compress image", "image/?mode=1"],
+    ["word counter", "text/"],
+    ["mp4 to mp3", "video/?mode=11"],
+    ["attendance calculator", "academic/"],
+  ]) {
+    await page.fill("#search", q);
+    let href = await page
+      .locator("article:visible a")
+      .first()
+      .getAttribute("href");
+    assert.equal(href, "./" + path);
+  }
   await page.fill("#search", "add 2 and 3");
   await page.press("#search", "Enter");
   await page.waitForTimeout(1800);
@@ -90,6 +104,17 @@ try {
   });
   await page.click(".primary");
   await page.waitForSelector("#downloads a");
+  await go("annotate");
+  await page.setInputFiles("#files", {
+    name: "demo.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(data),
+  });
+  await page.waitForSelector("canvas:nth-of-type(2)");
+  await page.click(".primary");
+  await page.waitForSelector("#downloads a");
+  await go("science");
+  assert.match(await page.textContent("output"), /18.01/);
   await go("qr");
   await page.click(".primary");
   await page.waitForSelector("#downloads a");

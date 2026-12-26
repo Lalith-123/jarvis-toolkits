@@ -77,8 +77,6 @@ function rank(q) {
     "flip a coin": "coin toss",
     "roll a die": "dice",
     "roll a dice": "dice",
-    "compress image": "image studio",
-    "merge pdf": "pdf studio",
     "qr code": "qr",
     "unit conversion": "units",
     "scientific calculator": "scientific",
@@ -89,8 +87,49 @@ function rank(q) {
     "gst calculator": "gst",
   };
   q = aliases[q] || q;
+  let routes = [
+    [
+      /^(compress|optimize|shrink).*pdf|pdf (compress|optimi)/,
+      "pdf",
+      "Compress",
+    ],
+    [
+      /^(compress|optimize|shrink).*image|image (compress|optimi)/,
+      "image",
+      "Compress",
+    ],
+    [/^resize image|image resize/, "image", "Resize"],
+    [/^merge pdf|pdf merge/, "pdf", "Merge"],
+    [/^split pdf|pdf split/, "pdf", "Split"],
+    [/^sign pdf|pdf sign/, "pdf", "Sign"],
+    [/pdf (markup|edit|highlight)|annotate pdf/, "annotate", "Annotate"],
+    [/^(pdf form|fill pdf)/, "pdf-forms", "Fill PDF"],
+    [/^(image|jpg|jpeg|png|webp)s? to pdf/, "pdf", "Images to PDF"],
+    [/^pdf to (image|jpeg)/, "pdf", "PDF to JPG"],
+    [/^(mp4|video) to (mp3|audio)|extract audio/, "video", "Extract audio"],
+    [/^video compress|^compress video/, "video", "Compress"],
+    [/^audio compress|^compress audio/, "audio", "Compress"],
+    [/^zip files|create zip/, "archive", "ZIP"],
+    [/^unzip|extract zip/, "archive", "Unzip"],
+    [/^(password generator|generate a password)/, "security", "Password"],
+    [/^(text to speech|read aloud)/, "speech", "Read aloud"],
+    [/^(speech to text|dictation)/, "speech", "Speech to text"],
+    [/^(loan calculator|emi calculator)/, "loan", "EMI"],
+    [/^(attendance calculator)/, "academic", "Attendance"],
+    [/^(percentage calculator)/, "calculator", "Percentage"],
+    [/^(sip calculator)/, "investment", "SIP"],
+    [/^(age calculator)/, "dates", "Age"],
+    [/^(time zone converter)/, "dates", "Time zone"],
+    [/^(wheel|spin the wheel)/, "random", "Wheel"],
+    [/^qr code (generator|maker)/, "qr", "Text"],
+    [/^qr (code )?(scan|reader)/, "qr", "Scan"],
+    [/^(case converter|uppercase converter)/, "text", "Uppercase"],
+    [/^unit converter/, "units", "Length"],
+  ].find(([re]) => re.test(q));
   return tools
     .map((a) => {
+      if (routes && routes[1] === a.id)
+        return { a, i: a.features.indexOf(routes[2]), score: 12 };
       let words = q.split(" "),
         f = a.features.findIndex((s) => norm(s) === q),
         i = f >= 0 ? f : a.features.findIndex((s) => norm(s).includes(q)),
@@ -251,15 +290,24 @@ function command(raw) {
   } else if (/timer|stopwatch/.test(s)) {
     id = "clock";
     idx = s.includes("stopwatch") ? 1 : 0;
-  } else if (/^convert .*\d.* (to|into) /.test(s)) id = "units";
+  } else if (
+    /^convert .*\d.* (to|into) /.test(s) &&
+    !/(image|webp|jpg|png|pdf|mp4)/.test(s)
+  )
+    id = "units";
   else if (
     /^(calculate |what is |add |subtract |multiply |divide |\d+\s*[-+*/^])/.test(
       s,
     )
   )
     id = "calculator";
-  else if (/(compress|resize).*(kb|px|pixel|image)/.test(s)) id = "image";
-  else if (/merge.*pdf/.test(s)) id = "pdf";
+  else if (
+    /(compress|resize).*(kb|px|pixel|image)/.test(s) &&
+    !/(pdf|video|audio)/.test(s)
+  ) {
+    id = "image";
+    idx = s.includes("compress") ? 1 : 0;
+  } else if (/merge.*pdf/.test(s)) id = "pdf";
   if (!id && current && !s.startsWith("open ") && window.handle?.(s)) return;
   if (!id && current) {
     let btn = all("#panel button,#modes button")
