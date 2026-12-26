@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+desktop.png
+mobile.png
+*.local
+.env*
+playwright-report/
+test-results/
+release/
