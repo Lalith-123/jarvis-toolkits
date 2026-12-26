@@ -8,7 +8,7 @@ const sleep =
   /^(?:go to sleep|sleep|take a rest|take a break|stand by|standby|stop listening|goodbye|bye|thank you|thanks)(?: jarvis)?$/i;
 const off =
   /^(?:turn off (?:the )?(?:microphone|mic|hands[ -]?free(?: mode)?)|mic off|disable hands[ -]?free(?: mode)?)$/i;
-const key = "jarvis:hands-free";
+const key = "jarvis:hands-free:v2";
 const delayKey = "jarvis:quiet-time";
 let timeout = 15000;
 try {
@@ -22,12 +22,43 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     window.AudioContext &&
     window.WebAssembly
   );
-  const engineKey = "jarvis:speech-mode";
-  let useLocal = localAvailable;
+  // Changing the default must not silently transfer a local mic session to a browser provider.
+  const engineKey = "jarvis:speech-mode:v2",
+    languageKey = "jarvis:english-locale";
+  const locales = {
+    "en-IN": "English (India)",
+    "en-US": "English (United States)",
+    "en-GB": "English (United Kingdom)",
+    "en-AU": "English (Australia)",
+    "en-CA": "English (Canada)",
+    "en-NZ": "English (New Zealand)",
+    "en-IE": "English (Ireland)",
+    "en-ZA": "English (South Africa)",
+    "en-SG": "English (Singapore)",
+    "en-PH": "English (Philippines)",
+  };
+  let language =
+    (navigator.languages || [navigator.language]).find((tag) =>
+      Object.hasOwn(locales, tag),
+    ) || "en-US";
+  let useLocal = !API && localAvailable;
   try {
-    useLocal =
-      localAvailable && sessionStorage.getItem(engineKey) !== "browser";
+    const preferred =
+      sessionStorage.getItem(engineKey) || localStorage.getItem(engineKey);
+    useLocal = localAvailable && (!API || preferred === "local");
+    const locale = localStorage.getItem(languageKey);
+    if (Object.hasOwn(locales, locale)) language = locale;
   } catch {}
+  function applySettings(mode, locale) {
+    if (!mode) return;
+    useLocal = mode.value === "local";
+    language = locale.value;
+    try {
+      sessionStorage.setItem(engineKey, mode.value);
+      localStorage.setItem(engineKey, mode.value);
+      localStorage.setItem(languageKey, language);
+    } catch {}
+  }
   const synth = window.speechSynthesis;
   const panel = node(
     "section",
@@ -147,7 +178,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     }
     display();
     indicator.hidden = true;
-    if (message) toast(message);
+    if (message) notifyIssue(message);
   }
   button("Mic off", () => stop("Microphone off"), panel);
   button(
@@ -280,12 +311,18 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     }
     route(s);
   }
+  function notifyIssue(message) {
+    const preview = el("speechPreview");
+    if (dialog.open && preview && !preview.hidden)
+      preview.textContent = message;
+    else toast(message);
+  }
   function reconnect(issue = "") {
     detach();
     if (!enabled || once) {
       once = null;
       display();
-      toast(issue || "No speech detected. Try again.");
+      notifyIssue(issue || "No speech detected. Try again.");
       return;
     }
     shortEnds = Math.min(6, shortEnds + 1);
@@ -305,7 +342,11 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
 
     let engine = (rec = useLocal ? new LocalSpeech() : new API());
     engine.progress = (text) => {
-      if (engine === rec) label.textContent = text;
+      if (engine === rec) {
+        label.textContent = text;
+        if (once && dialog.open && el("speechPreview"))
+          el("speechPreview").textContent = text;
+      }
     };
     engine.pulse = () => {
       lastEvent = Date.now();
@@ -319,10 +360,12 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       label.onclick = () => engine.ctx.resume();
     };
     const born = (lastEvent = Date.now());
-    engine.lang = "en-US";
+    engine.lang = useLocal ? "en-US" : language;
     engine.continuous = enabled && !once;
     engine.interimResults = enabled && !once;
     engine.onstart = () => {
+      if (dialog.open && once && el("speechPreview"))
+        el("speechPreview").textContent = "Listening. Say a short phrase…";
       label.onclick = null;
       started = true;
       lastEvent = Date.now();
@@ -347,7 +390,8 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
         let item = e.results[i],
           raw = item[0].transcript.trim();
         if (!item.isFinal) {
-          if (!once && enabled && wake.test(raw) && !until) activate();
+          if (!once && enabled && wake.test(raw) && !until)
+            heard("Wake phrase detected…");
           if (until) speechStart = Date.now();
           continue;
         }
@@ -371,16 +415,20 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
         ].includes(e.error)
       ) {
         stop(
-          e.error.includes("not-allowed")
-            ? "Allow microphone and speech access, then enable Jarvis again."
-            : "Check microphone and English speech support, then retry.",
+          e.error === "language-not-supported"
+            ? "Choose another English variant in Voice assistant."
+            : e.error.includes("not-allowed")
+              ? "Allow microphone and speech access, then enable Jarvis again."
+              : "Check microphone and English speech support, then retry.",
         );
         return;
       }
       reconnect(
-        e.error === "no-speech"
-          ? "No speech detected."
-          : "Voice input interrupted. Try again.",
+        e.error === "network"
+          ? "The browser speech service could not connect. Retry or choose on-device recognition."
+          : e.error === "no-speech"
+            ? "No speech detected. Check the microphone and try again."
+            : "Voice input interrupted. Try again.",
       );
     };
     engine.onend = () => {
@@ -407,9 +455,9 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       return modal(
         "Voice input is unavailable here. Try a supported browser or type a command in search.",
       );
-    let mode;
+    let mode, locale;
     const single = () => {
-      if (mode) useLocal = mode.value === "local";
+      applySettings(mode, locale);
       dialog.close();
       detach();
       once = dictate || ((raw) => route(raw.replace(wake, "")));
@@ -423,17 +471,25 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       msg,
     );
     mode = node("select", { id: "speechEngine" }, engineLabel);
-    if (localAvailable) mode.add(new Option("On device · English", "local"));
     if (API) mode.add(new Option("Browser speech service", "browser"));
+    if (localAvailable)
+      mode.add(new Option("On device · Vosk (US English)", "local"));
     mode.value = useLocal ? "local" : "browser";
-    node(
-      "p",
-      {
-        textContent:
-          "On-device recognition downloads about 40 MB on first use and processes speech locally. Browser speech may send audio to its provider. Jarvis does not save recordings.",
-      },
-      msg,
-    );
+    const localeLabel = node("label", { textContent: "English variant" }, msg);
+    locale = node("select", { id: "englishVariant" }, localeLabel);
+    for (const [code, title] of Object.entries(locales))
+      locale.add(new Option(title, code));
+    locale.value = language;
+    const info = node("p", {}, msg);
+    function describe() {
+      const local = mode.value === "local";
+      localeLabel.hidden = local;
+      info.textContent = local
+        ? "Vosk uses a fixed US English model. First use downloads about 40 MB. Speech is processed on this device."
+        : "Choose the English variant closest to your speech. Your browser may send audio to its speech provider, including while waiting for the wake phrase.";
+    }
+    mode.onchange = describe;
+    describe();
     if (!dictate) {
       node(
         "p",
@@ -465,7 +521,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
           detach();
           once = null;
           shortEnds = 0;
-          useLocal = mode.value === "local";
+          applySettings(mode, locale);
           if (enabled) activate();
           else {
             enabled = true;
@@ -476,6 +532,41 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
         },
         msg,
         "primary",
+      );
+    }
+    if (!dictate && !enabled) {
+      const preview = node(
+        "output",
+        { id: "speechPreview", hidden: true },
+        msg,
+      );
+      const sample = (raw) => {
+        preview.textContent = "Heard “" + raw + "”";
+      };
+      const test = button(
+        "Test recognition",
+        () => {
+          applySettings(mode, locale);
+          detach();
+          preview.hidden = false;
+          preview.textContent = "Say a short phrase. No command will run.";
+          once = sample;
+          start();
+        },
+        msg,
+      );
+      test.id = "testSpeech";
+      dialog.addEventListener(
+        "close",
+        () => {
+          if (once && once === sample) {
+            once = null;
+            detach();
+            display();
+          }
+          preview.textContent = "";
+        },
+        { once: true },
       );
     }
     if (enabled)

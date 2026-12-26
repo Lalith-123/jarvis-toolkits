@@ -62,6 +62,7 @@ async function status(text) {
 try {
   await page.goto(base);
   await page.click("#voice");
+  await page.selectOption("#speechEngine", "local");
   await page.click("#message .primary");
   await say("wake");
   await status("Listening for commands");

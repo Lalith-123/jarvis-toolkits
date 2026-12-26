@@ -56,6 +56,18 @@ try {
   await page.goto(base);
   assert.equal(await page.evaluate(() => window.starts), 0);
   await page.click("#voice");
+  assert.equal(await page.inputValue("#speechEngine"), "browser");
+  await page.selectOption("#englishVariant", "en-IN");
+  await page.click("#testSpeech");
+  await page.evaluate(() => window.latest.onerror({ error: "no-speech" }));
+  await page.waitForSelector('#speechPreview:has-text("No speech")');
+  await page.click("#testSpeech");
+  await say("open calculator");
+  await page.waitForSelector('#speechPreview:has-text("open calculator")');
+  assert.equal(page.url(), base);
+  assert.equal(await page.evaluate(() => window.latest), null);
+  await page.selectOption("#speechEngine", "local");
+  assert.equal(await page.isVisible("#englishVariant"), false);
   await page.selectOption("#speechEngine", "browser");
   await page.getByText("Enable hands-free", { exact: true }).click();
   await state("Standby");
@@ -66,6 +78,7 @@ try {
   await say("add 2 and 3");
   await page.waitForSelector('output:text-is("5")');
   await state("Listening for commands");
+  assert.equal(await page.evaluate(() => window.latest.lang), "en-IN");
   await say("add 6 and 7");
   await page.waitForSelector('output:text-is("13")');
   await say("go to sleep");
