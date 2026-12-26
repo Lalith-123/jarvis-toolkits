@@ -46,7 +46,7 @@ function modal(text) {
 el("close").onclick = () => dialog.close();
 el("privacy").onclick = () =>
   modal(
-    "No accounts, analytics, active ads or file uploads to Jarvis. Tools process content in this tab. Favorites, recent tool names, theme and planner entries use local storage on this browser. Use Clear local data to remove them. GitHub Pages handles ordinary hosting requests including IP addresses. Voice input is optional and may send audio to your browser’s speech provider. Avoid speaking sensitive details. Downloads remain on your device.",
+    "No accounts, analytics, active ads or file uploads to Jarvis. Tools process content in this tab. Favorites, recent tool names, theme and planner entries use local storage on this browser. Use Clear local data to remove them. GitHub Pages handles ordinary hosting requests including IP addresses. Hands-free mode keeps the microphone active in this visible tab, even in standby. Use Mic off to stop. Voice input is optional and may send audio to your browser’s speech provider. Avoid speaking sensitive details. Downloads remain on your device.",
   );
 el("clear").onclick = () => {
   if (
@@ -355,42 +355,8 @@ function command(raw) {
     el("mode").dispatchEvent(new Event("change"));
   } else toast("Choose a mode or action below.");
 }
-function listen(dictate) {
-  let R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R)
-    return modal(
-      "Voice input is unavailable in this browser. You can type commands in the home search box.",
-    );
-  let start = () => {
-    dialog.close();
-    let rec = new R();
-    rec.lang = "en-US";
-    rec.onstart = () => toast("Listening…");
-    rec.onresult = (e) => {
-      let s = e.results[0][0].transcript;
-      toast(s);
-      dictate ? dictate(s) : command(s);
-    };
-    rec.onerror = (e) => toast("Voice input: " + e.error);
-    rec.start();
-  };
-  if (sessionStorage.getItem("jarvis-voice")) return start();
-  modal(
-    "English voice input may send audio to your browser’s speech service. Avoid sensitive details. Try “add 2 and 3” or “roll three dice”.",
-  );
-  button(
-    "Enable for this tab",
-    () => {
-      sessionStorage.setItem("jarvis-voice", "yes");
-      start();
-    },
-    msg,
-    "primary",
-  );
-}
-window.listen = listen;
-el("voice").onclick = () => listen();
-if (search) el("talk").onclick = () => listen();
+import { installVoice } from "./voice";
+const readyVoice = installVoice({ command, toast, modal, dialog, msg });
 if (current) {
   try {
     write("recent", [t(), ...recent.filter((x) => x !== t())].slice(0, 12));
@@ -415,8 +381,10 @@ if (current) {
     sessionStorage.removeItem("jarvis-command");
     if (pending?.id === t()) window.handle?.(pending.s);
   }
-  init().catch((e) => {
-    p.textContent = "Unable to start. Reload to retry.";
-    error(e);
-  });
-}
+  init()
+    .then(readyVoice)
+    .catch((e) => {
+      p.textContent = "Unable to start. Reload to retry.";
+      error(e);
+    });
+} else readyVoice();

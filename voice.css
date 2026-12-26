@@ -1,0 +1,61 @@
+#voicePanel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 7px 4%;
+  background: var(--soft);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+#voicePanel span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#voicePanel span:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+#voicePanel[data-active="true"] span:before {
+  background: #11a47d;
+  animation: micBeat 1.4s ease-out infinite;
+}
+@keyframes micBeat {
+  from {
+    box-shadow: 0 0 0 0 #16bb8f66;
+  }
+  to {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+#voicePanel button {
+  padding: 6px 12px;
+  border-radius: 24px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+#message > button {
+  margin-top: 10px;
+  width: 100%;
+  justify-content: center;
+}
+#message > p:first-child {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 16px;
+}
+@media (max-width: 500px) {
+  #voicePanel {
+    font-size: 12px;
+    gap: 10px;
+    justify-content: space-between;
+  }
+}

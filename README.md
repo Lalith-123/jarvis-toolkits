@@ -25,3 +25,11 @@ Ads are off. The desktop rail on tool pages and the inline placement below conte
 Conversions use local libraries loaded on demand. Large media files may exceed memory. Preview conversions on disposable copies. Document export is text-oriented. PDF compression rasterizes, removes interactivity and may increase size. No OCR or generative models are included. File, recording and speech support varies across browsers. Financial and fitness calculations are estimates based on the supplied numbers. Math graphs use a fixed domain. Alarms require an active tab. Some planner modes use editable templates.
 
 See notices.txt in the published build and package-lock.json for third-party components. The FFmpeg WebAssembly runtime is distributed separately under GPL-2.0-or-later. Review dependency and codec terms for your intended distribution.
+
+## Hands-free voice assistant
+
+Choose Voice assistant and Enable hands-free. Approve the microphone prompt if needed. In a visible tab, start a command with Hey Jarvis, Hi Jarvis, Hello Jarvis or OK Jarvis. You can also say the wake phrase, pause, then ask a question. Follow-up commands stay active for 15 seconds after the last utterance. Say "go to sleep" to return to standby, or "mic off" to turn off recognition. The header also has a Mic off control. Speak once remains available.
+
+Standby uses continuous Web Speech recognition, including for the wake phrase. Depending on the browser, ambient audio may be processed remotely even before a wake phrase. This is an opt-in tab session, not an operating system service. Hiding the page pauses input. The browser can interrupt recognition or require a new gesture. Some actions require manual controls in hands-free mode.
+
+Run node voice-test.mjs after building. Pass --live for the published site. Tests simulate recognition and speech synthesis without microphone access.

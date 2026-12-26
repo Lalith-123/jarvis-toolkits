@@ -32,7 +32,8 @@ export function field(id, label, value = "", type = "text", parent = p) {
   return a;
 }
 export function error(e) {
-  $("#error").textContent = e?.message || e || "";
+  const target = $("#error") || $("#toast");
+  if (target) target.textContent = e?.message || e || "";
 }
 export function safe(fn) {
   return async (...args) => {
