@@ -31,7 +31,7 @@ export function add(group, category, rows) {
 add(
   "core",
   1,
-  `calculator|Calculator|calculator|purple|Solve everyday math, fractions and scientific expressions.|Basic,Scientific,Advanced,Percentage,Fraction,Trigonometry,Logarithm,Factorial,LCM,GCD,Prime factors,Matrix,Number bases`,
+  `calculator|Calculator|calculator|purple|Solve everyday math, fractions and scientific expressions.|Basic,Scientific,Expressions,Percentage,Fraction,Trigonometry,Logarithm,Factorial,LCM,GCD,Prime factors,Matrix,Number bases`,
 );
 add(
   "text",
@@ -41,7 +41,7 @@ add(
 add(
   "image",
   3,
-  `image|Image Studio|image|green|Resize, compress, edit and convert images in bulk.|Resize,Compress,Convert,Crop,Rotate,Flip,Filters,Watermark,Metadata,Remove background,Compare,PNG to JPG,JPG to PNG,WebP,HEIC to JPG,AVIF,Icons,Social sizes`,
+  `image|Image Studio|image|green|Resize, compress, edit and convert images in bulk.|Convert,Compress,Edit,Crop,Rotate,Flip,Filters,Watermark,Metadata,Remove background,Compare,PNG to JPG,JPG to PNG,WebP,HEIC to JPG,AVIF,Icons,Social sizes,Resize,Upscale,Meme generator,Blur face,Animated GIF,HTML to image`,
 );
 add(
   "files",

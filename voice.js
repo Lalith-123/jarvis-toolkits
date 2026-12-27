@@ -60,22 +60,38 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     } catch {}
   }
   const synth = window.speechSynthesis;
-  const panel = node(
-    "section",
-    { id: "voicePanel", hidden: true },
-    document.body,
-  );
-  document.querySelector("header").after(panel);
-  const label = node("span", { role: "status" }, panel);
-  const indicator = node("small", { id: "heard", hidden: true }, panel);
-  let clearHeard;
-  function heard(text) {
-    clearTimeout(clearHeard);
-    indicator.hidden = false;
-    indicator.textContent = text;
-    clearHeard = setTimeout(() => (indicator.hidden = true), 4400);
-  }
   const mic = el("voice");
+  const panel = node("span", { id: "voicePanel", hidden: true }, mic);
+  const label = node("span", { role: "status" }, panel);
+  const status = node("b", {}, panel);
+  mic.setAttribute("aria-describedby", "voicePanel");
+  const rail = node("div", { className: "jarvisRail" }, mic.parentElement);
+  const bubble = node("div", { className: "jarvisBubble", hidden: true }, rail);
+  mic.before(rail);
+  function measureHeader() {
+    const nav = mic.parentElement;
+
+    document.documentElement.style.setProperty(
+      "--header-height",
+      nav.offsetHeight + "px",
+    );
+  }
+  const observer = new ResizeObserver(measureHeader);
+
+  observer.observe(mic.parentElement);
+  const tip = node("div", {}, bubble);
+  node("small", { textContent: "Try saying" }, tip);
+  const example = button("", () => {}, tip);
+  example.id = "example";
+  function suggest(text, run) {
+    example.textContent = "“" + text + "”";
+    example.onclick = run;
+    bubble.hidden = false;
+    measureHeader();
+  }
+  function heard(text) {
+    toast(text);
+  }
   mic.setAttribute("aria-label", "Hello Jarvis");
   let enabled = false,
     until = 0,
@@ -101,7 +117,136 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     } catch {}
     if (until) activate();
   };
+  let writing = null,
+    lastField = null;
+  const available = (a) =>
+    a?.isConnected &&
+    a.matches("[data-dictate]") &&
+    a.getClientRects().length &&
+    !a.readOnly &&
+    !a.disabled;
+  document.addEventListener("focusin", (e) => {
+    if (available(e.target)) {
+      lastField = e.target;
+      e.target.dataset.positioned = "yes";
+    }
+  });
+  function mark(a, on) {
+    const b = a.closest(".dictationField")?.querySelector(".dictateButton");
+    if (!b) return;
+    b.setAttribute("aria-pressed", String(on));
+    b.lastChild.textContent = on ? "Stop" : "Dictate";
+    b.dataset.tip = on
+      ? "Stop dictation"
+      : "Start dictation · Say “Hey Jarvis, start dictation”";
+  }
+  function clearWriting() {
+    if (writing) mark(writing, false);
+    writing = null;
+  }
+  function finishWriting() {
+    if (!writing) return;
+    clearWriting();
+    if (enabled) activate();
+    else {
+      detach();
+      display();
+    }
+  }
+  function beginWriting(a) {
+    if (writing === a && a) return finishWriting();
+    if (!available(a))
+      return toast("Choose a text field with a Dictate button.");
+    if (!API && !useLocal)
+      return toast("Speech recognition is unavailable in this browser.");
+    if (utterance || speaking || once || paused)
+      return toast("Wait for Jarvis to finish speaking and try again.");
+    clearWriting();
+    writing = lastField = a;
+    mark(a, true);
+    clearTimeout(deadline);
+    if (enabled) {
+      until = 0;
+      store();
+    }
+    if (a.selectionStart === 0 && a.selectionEnd === 0 && !a.dataset.positioned)
+      a.setSelectionRange(a.value.length, a.value.length);
+    a.scrollIntoView({ block: "nearest" });
+    display();
+    start();
+    if (!enabled)
+      toast(
+        useLocal
+          ? "On-device dictation · Say “Stop dictation” to finish."
+          : "Your browser may send audio to its speech provider. Say “Stop dictation” to finish.",
+      );
+  }
+  window.addEventListener("jarvis-dictate", (e) => beginWriting(e.detail));
+  function writeSpeech(raw) {
+    const a = writing;
+    if (!available(a) || dialog.open) return finishWriting();
+    const phrase = raw
+      .trim()
+      .replace(wake, "")
+      .replace(/[.!?]+$/, "")
+      .trim();
+    if (off.test(phrase)) return stop("Microphone off");
+    if (
+      /^(?:stop|end|finish|cancel|disable|turn off|switch off) (?:the )?(?:dictation|dictating|voice typing|voice input|typing|writing|listening)$/i.test(
+        phrase,
+      )
+    )
+      return finishWriting();
+    const lines = /^new (line|paragraph)[.!?]?$/i.exec(raw);
+    const left = a.value.slice(0, a.selectionStart),
+      right = a.value.slice(a.selectionEnd);
+    let text = lines
+      ? a.tagName === "TEXTAREA"
+        ? lines[1].toLowerCase() === "line"
+          ? "\n"
+          : "\n\n"
+        : " "
+      : raw.trim();
+    if (!lines) {
+      if (left && !/[\s([{]$/.test(left) && !/^[,.;:!?]/.test(text))
+        text = " " + text;
+      if (right && !/^[\s,.;:!?]/.test(right)) text += " ";
+    }
+    a.setRangeText(text, a.selectionStart, a.selectionEnd, "end");
+    a.dispatchEvent(new Event("input", { bubbles: true }));
+    if (a.selectionEnd === a.value.length) a.scrollTop = a.scrollHeight;
+  }
   function route(raw) {
+    if (
+      el("switchTrigger") &&
+      /^(?:open |show )?(?:switch tools|tool switcher|tool search)$/i.test(
+        raw.trim(),
+      )
+    ) {
+      if (el("switchMenu").hidden) el("switchTrigger").click();
+      return;
+    }
+    const request = raw
+      .trim()
+      .replace(/[.!?]+$/, "")
+      .match(
+        /^(?:(?:please )?(?:start|enable|activate|switch on|turn on|click|press) (?:the )?)?(?:dictate|dictation|dictating|voice typing|voice input|speech to text|typing|writing)(?: button)?(?: (?:in|into|for|on) (?:the )?(.+))?$/i,
+      );
+    if (request) {
+      const fields = Array.from(
+        document.querySelectorAll("#panel [data-dictate]"),
+      ).filter(available);
+      const target = request[1]
+        ? fields.find((a) =>
+            [a.id, a.parentElement.firstChild.textContent].some(
+              (n) => n.toLowerCase() === request[1].toLowerCase(),
+            ),
+          )
+        : available(lastField)
+          ? lastField
+          : fields[0];
+      return beginWriting(target);
+    }
     let choice = raw
       .replace(/\bfifteen\b/gi, "15")
       .replace(/\bthirty\b/gi, "30")
@@ -128,10 +273,40 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       } else sessionStorage.removeItem(key);
     } catch {}
   }
+  let searchCallback = null;
   function display() {
-    panel.hidden = !enabled && !once;
-    panel.dataset.active = String(Boolean(until || once));
-    mic.setAttribute("aria-pressed", String(enabled || !!once));
+    if (searchCallback && once !== searchCallback) {
+      searchCallback = null;
+      el("switchMic").setAttribute("aria-pressed", "false");
+      el("switchStatus").textContent = el("switchInput").value
+        ? "Search results"
+        : "Main tools";
+    }
+    panel.hidden = !enabled && !once && !writing;
+    panel.dataset.active = String(Boolean(until || once || writing));
+    mic.setAttribute("aria-pressed", String(enabled || !!once || !!writing));
+    status.textContent = paused
+      ? "Paused"
+      : utterance
+        ? "Standby"
+        : speaking
+          ? "Speaking"
+          : !started
+            ? retryAt > Date.now()
+              ? "Retrying"
+              : "Starting"
+            : writing
+              ? "Dictating"
+              : once || until
+                ? "Listening"
+                : "Standby";
+    panel.dataset.live = String(
+      started &&
+        !paused &&
+        !speaking &&
+        !utterance &&
+        Boolean(writing || once || until),
+    );
     label.textContent = paused
       ? "Mic paused"
       : utterance
@@ -142,11 +317,13 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
             ? retryAt > Date.now()
               ? "Reconnecting microphone…"
               : "Starting microphone…"
-            : once
-              ? "Listening once…"
-              : until
-                ? "Listening for commands…"
-                : "Standby · Say “Hey Jarvis”";
+            : writing
+              ? "Dictating · Say “Stop dictation”"
+              : once
+                ? "Listening once…"
+                : until
+                  ? "Listening for commands…"
+                  : "Standby · Say “Hey Jarvis”";
   }
   function detach() {
     clearTimeout(retry);
@@ -155,6 +332,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     let old = rec;
     rec = null;
     started = false;
+    label.onclick = null;
     if (old) {
       old.onresult = old.onstart = old.onerror = old.onend = null;
       try {
@@ -163,6 +341,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     }
   }
   function stop(message) {
+    clearWriting();
     resetActions();
     enabled = false;
     speaking = false;
@@ -177,26 +356,15 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       synth.cancel();
     }
     display();
-    indicator.hidden = true;
     if (message) notifyIssue(message);
   }
-  button("Mic off", () => stop("Microphone off"), panel);
-  button(
-    "Commands",
-    () => {
-      if (enabled) activate();
-      command("voice help");
-    },
-    panel,
-  );
-
   window.addEventListener("jarvis-mic-off", () => stop("Microphone off"));
   function resetActions() {
     window.dispatchEvent(new Event("jarvis-reset-actions"));
   }
   function startLater(ms = 300) {
     clearTimeout(retry);
-    if ((enabled || once) && !paused) {
+    if ((enabled || once || writing) && !paused) {
       retryAt = Date.now() + ms;
       retry = setTimeout(() => {
         retryAt = 0;
@@ -207,7 +375,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   }
   function arm() {
     clearTimeout(deadline);
-    if (!until || paused || !enabled) return;
+    if (!until || paused || !enabled || writing) return;
     deadline = setTimeout(
       () => {
         if (
@@ -275,6 +443,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       .trim();
     if (!s || paused || utterance || speaking) return;
     if (/^say [“"]?hey jarvis.*speak to me again/i.test(s)) return;
+    if (writing) return writeSpeech(raw);
     if (once) {
       const callback = once;
       once = null;
@@ -319,7 +488,13 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   }
   function reconnect(issue = "") {
     detach();
-    if (!enabled || once) {
+    if (writing && issue && !issue.startsWith("No speech")) {
+      finishWriting();
+      notifyIssue(issue);
+      if (enabled) startLater();
+      return;
+    }
+    if ((!enabled && !writing) || once) {
       once = null;
       display();
       notifyIssue(issue || "No speech detected. Try again.");
@@ -334,7 +509,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       paused ||
       rec ||
       (!ready && !once) ||
-      (!enabled && !once) ||
+      (!enabled && !once && !writing) ||
       utterance ||
       speaking
     )
@@ -357,12 +532,16 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       engine.light = setTimeout(() => delete panel.dataset.signal, 320);
     };
     engine.onblocked = () => {
-      label.onclick = () => engine.ctx.resume();
+      status.textContent = "Resume";
+      label.onclick = (e) => {
+        e.stopPropagation();
+        engine.ctx.resume();
+      };
     };
     const born = (lastEvent = Date.now());
     engine.lang = useLocal ? "en-US" : language;
-    engine.continuous = enabled && !once;
-    engine.interimResults = enabled && !once;
+    engine.continuous = !!(enabled || writing) && !once;
+    engine.interimResults = !!(enabled || writing) && !once;
     engine.onstart = () => {
       if (dialog.open && once && el("speechPreview"))
         el("speechPreview").textContent = "Listening. Say a short phrase…";
@@ -567,6 +746,10 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   el("voiceSettings").onclick = () => options();
   function standbyOptions() {
     if (!API && !localAvailable) return options();
+    if (label.onclick) {
+      label.click();
+      return;
+    }
     modal("Hello Jarvis");
     msg.classList.add("standby");
     dialog.addEventListener("close", () => msg.classList.remove("standby"), {
@@ -620,12 +803,34 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
       msg,
       "primary",
     );
+    if (enabled || writing || once) {
+      const actions = node("div", { className: "jarvisActions" }, msg);
+      button(
+        "Mic off",
+        () => {
+          dialog.close();
+          stop("Microphone off");
+        },
+        actions,
+      );
+      button(
+        "Commands",
+        () => {
+          dialog.close();
+          if (writing) finishWriting();
+          if (enabled) activate();
+          command("voice help");
+        },
+        actions,
+      );
+    }
   }
   mic.onclick = standbyOptions;
   if (el("talk"))
     el("talk").onclick = () => (enabled ? activate() : standbyOptions());
   window.listen = options;
   function pause() {
+    clearWriting();
     resetActions();
     paused = true;
     speaking = false;
@@ -672,7 +877,8 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   });
   // Do not interpret spoken calculator answers or synthesized reading as commands.
   setInterval(() => {
-    if (!enabled || paused || utterance) return;
+    if (writing && (!available(writing) || dialog.open)) finishWriting();
+    if ((!enabled && !writing) || paused || utterance) return;
     const now = Date.now();
     // Recycle a silent service, including engines that never deliver onend.
     if (
@@ -696,6 +902,7 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
     if (busy === speaking) return;
     speaking = busy;
     if (busy) {
+      if (writing) finishWriting();
       if (rec?.local) rec.mute(true);
       else detach();
     } else {
@@ -708,8 +915,36 @@ export function installVoice({ command, toast, modal, dialog, msg }) {
   window.addEventListener("online", () => {
     if (enabled && !paused && !rec) startLater(150);
   });
-  return () => {
-    ready = true;
-    resume();
+  return {
+    listenForTool(callback) {
+      if (searchCallback) {
+        once = null;
+        detach();
+        display();
+        if (enabled) startLater();
+        return;
+      }
+      if (!callback) return;
+      if (!API && !useLocal)
+        return toast("Voice input is unavailable in this browser.");
+      if (once || paused || speaking || utterance || writing)
+        return toast("Finish the current voice session first.");
+      detach();
+      once = searchCallback = (raw) =>
+        callback(
+          raw
+            .replace(wake, "")
+            .replace(/^(?:search for|find) /i, "")
+            .replace(/[.!?]+$/, ""),
+        );
+      el("switchMic").setAttribute("aria-pressed", "true");
+      el("switchStatus").textContent = "Listening… Say a tool name";
+      start();
+    },
+    suggest,
+    readyVoice() {
+      ready = true;
+      resume();
+    },
   };
 }

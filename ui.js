@@ -29,6 +29,51 @@ export function field(id, label, value = "", type = "text", parent = p) {
   else if (type !== "area") a.type = type;
   if (type === "number") a.step = "any";
   if (value !== "") a.value = value;
+  if (
+    parent.closest("#panel") &&
+    ((type === "area" &&
+      ![
+        "security",
+        "data",
+        "code",
+        "encoding",
+        "svg",
+        "schema",
+        "statistics",
+        "markup",
+        "filetools",
+      ].includes(t()) &&
+      !["css", "base", "symbols", "nums"].includes(id)) ||
+      (type === "text" &&
+        [
+          "task",
+          "title",
+          "heading",
+          "caption",
+          "message",
+          "description",
+          "subtitle",
+          "body",
+          "name",
+        ].includes(id)))
+  ) {
+    const wrap = node("div", { className: "dictationField" }, parent);
+    wrap.append(l);
+    const b = button(
+      "Dictate",
+      () =>
+        window.dispatchEvent(new CustomEvent("jarvis-dictate", { detail: a })),
+      wrap,
+      "dictateButton",
+    );
+    const icon = el("voice").querySelector("svg").cloneNode(true);
+    icon.setAttribute("aria-hidden", "true");
+    b.prepend(icon);
+    b.setAttribute("aria-pressed", "false");
+    b.setAttribute("aria-controls", id);
+    b.dataset.tip = "Start dictation · Say “Hey Jarvis, start dictation”";
+    a.dataset.dictate = "";
+  }
   return a;
 }
 export function error(e) {
@@ -135,9 +180,13 @@ export function fmt(x) {
       : "Undefined"
     : x;
 }
-export function canvas(w = 800, h = 420, parent = p) {
-  if (w * h > 20000000 || w < 1 || h < 1 || w > 16384 || h > 16384)
-    throw Error("Choose a smaller valid canvas (up to 20 megapixels).");
+export function canvas(w = 800, h = 420, parent = p, maxPixels = 20000000) {
+  if (w * h > maxPixels || w < 1 || h < 1 || w > 16384 || h > 16384)
+    throw Error(
+      "Choose a smaller valid canvas (up to " +
+        maxPixels / 1000000 +
+        " megapixels).",
+    );
   return node("canvas", { width: w, height: h }, parent);
 }
 export function blob(c, type = "image/png", q = 0.9) {

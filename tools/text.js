@@ -348,7 +348,6 @@ export default function ({ id, features }, i) {
       r,
     );
     button("Stop", () => speechSynthesis.cancel(), r);
-    button("Dictate", () => window.listen((s) => (a.value += s + " ")), r);
     copy(a);
     return;
   }

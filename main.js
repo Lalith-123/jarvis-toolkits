@@ -230,7 +230,11 @@ function refresh() {
     : q
       ? "Search results"
       : "Explore tools";
+  const picker = el("categoryPicker");
+  picker.textContent = categories[filter];
+  picker.setAttribute("aria-expanded", "false");
   all("[data-filter]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(+b.dataset.filter === filter));
     b.classList.toggle("on", +b.dataset.filter === filter);
     b.onclick = () => {
       filter = +b.dataset.filter;
@@ -252,25 +256,17 @@ if (search) {
     if (e.key === "Enter" && search.value) command(search.value);
   };
   el("view").onclick = () => el("grid").classList.toggle("compact");
-  $(".filters").addEventListener(
-    "wheel",
-    (e) => {
-      let a = e.currentTarget;
-      if (
-        (e.deltaY > 0 && a.scrollLeft + a.clientWidth < a.scrollWidth - 1) ||
-        (e.deltaY < 0 && a.scrollLeft > 0)
-      ) {
-        e.preventDefault();
-        a.scrollLeft += e.deltaY;
-      }
-    },
-    { passive: false },
-  );
+  const chooser = el("categoryPicker");
+  chooser.onclick = () =>
+    chooser.setAttribute(
+      "aria-expanded",
+      String(chooser.getAttribute("aria-expanded") !== "true"),
+    );
   function switchDirectory() {
     filter = 0;
     search.value = "";
     refresh();
-    $(".filters").scrollLeft = 0;
+
     window.scrollTo(0, 0);
   }
   all(".navlink").forEach((a) =>
@@ -345,7 +341,7 @@ function command(raw) {
     !/(pdf|video|audio)/.test(s)
   ) {
     id = "image";
-    idx = s.includes("compress") ? 1 : 0;
+    idx = s.includes("compress") ? 1 : 18;
   } else if (/merge.*pdf/.test(s)) id = "pdf";
   if (!id && current && !s.startsWith("open ") && window.handle?.(s)) return;
   if (!id && current) {
@@ -417,7 +413,7 @@ const voiceCommand = makeControls({
   link,
   clearData,
 });
-const readyVoice = installVoice({
+const { readyVoice, suggest, listenForTool } = installVoice({
   command: voiceCommand,
   toast,
   modal,
@@ -425,12 +421,12 @@ const readyVoice = installVoice({
   msg,
 });
 if (current) {
+  installSwitcher();
   try {
     write("recent", [t(), ...recent.filter((x) => x !== t())].slice(0, 12));
   } catch {}
   let s = examples[t()] || "Open " + current.features[0];
-  el("example").textContent = "“" + s + "”";
-  el("example").onclick = () => command(s);
+
   let loaders = import.meta.glob("./tools/*.js");
   async function init() {
     let mod = await loaders["./tools/" + current.group + ".js"]();
@@ -442,6 +438,7 @@ if (current) {
         : current.features.findIndex((f) => norm(f) === norm(mode));
     if (i < 0) i = 0;
     await mod.default(current, current.features[i] ? i : 0);
+    suggest(s, () => command(s));
     let pending = JSON.parse(
       sessionStorage.getItem("jarvis-command") || "null",
     );
@@ -455,3 +452,131 @@ if (current) {
       error(e);
     });
 } else readyVoice();
+
+function installSwitcher() {
+  const root = el("toolSwitch"),
+    trigger = el("switchTrigger"),
+    menu = el("switchMenu"),
+    input = el("switchInput"),
+    list = el("switchList"),
+    status = el("switchStatus");
+  const mainIds = [
+    "calculator",
+    "text",
+    "image",
+    "pdf",
+    "units",
+    "clock",
+    "qr",
+    "random",
+  ];
+  const primary = mainIds
+    .map((id) => tools.find((a) => a.id === id))
+    .filter(Boolean);
+  const ordered = [
+    ...primary,
+    ...tools
+      .filter((a) => !primary.includes(a))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  ];
+  function results() {
+    const query = input.value.trim();
+    const matches = (query ? rank(query) : ordered.map((a) => ({ a }))).filter(
+      ({ a }) => a !== current || query,
+    );
+    status.textContent = query
+      ? matches.length
+        ? matches.length + " matching tool" + (matches.length === 1 ? "" : "s")
+        : "No matching tools. Try another search."
+      : "Main tools";
+    list.replaceChildren();
+    for (const { a, i } of matches) {
+      if (!query && a === ordered[primary.length])
+        node(
+          "div",
+          { className: "moreTools", textContent: "More tools" },
+          list,
+        );
+      const feature = query && i >= 0 && !norm(a.name).includes(norm(query));
+      const row = node("a", { href: link(a, feature ? i : 0) }, list);
+      const tile = node("span", { className: "tile " + a.color }, row);
+      tile.textContent = a.name[0];
+      node("span", { textContent: a.name }, row);
+      node(
+        "small",
+        { textContent: feature ? a.features[i] : categories[a.category] },
+        row,
+      );
+    }
+    list.scrollTop = 0;
+  }
+  function position() {
+    if (menu.hidden) return;
+    const r = trigger.getBoundingClientRect(),
+      y = document.querySelector("header").getBoundingClientRect().bottom + 6;
+    menu.style.left =
+      Math.max(
+        10,
+        Math.min(
+          r.left,
+          document.documentElement.clientWidth - menu.offsetWidth - 10,
+        ),
+      ) + "px";
+    menu.style.top = y + "px";
+    menu.style.maxHeight = "calc(100dvh - " + (y + 12) + "px)";
+  }
+  function close() {
+    if (menu.hidden) return;
+    listenForTool(null);
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+  }
+  trigger.onclick = () => {
+    if (!menu.hidden) return close();
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    input.value = "";
+    results();
+    position();
+    input.focus({ preventScroll: true });
+  };
+  input.oninput = () => {
+    listenForTool(null);
+    results();
+  };
+  el("switchMic").onclick = () =>
+    listenForTool((text) => {
+      input.value = text;
+      results();
+      input.focus({ preventScroll: true });
+    });
+  document.addEventListener("pointerdown", (e) => {
+    if (!root.contains(e.target)) close();
+  });
+  document.addEventListener("focusin", (e) => {
+    if (!root.contains(e.target)) close();
+  });
+  root.addEventListener("keydown", (e) => {
+    if (menu.hidden) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+      trigger.focus();
+      return;
+    }
+    if (e.target === input && e.key === "Enter") {
+      e.preventDefault();
+      list.querySelector("a")?.click();
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const links = Array.from(list.querySelectorAll("a")),
+        idx = links.indexOf(document.activeElement);
+      const next = e.key === "ArrowDown" ? idx + 1 : idx - 1;
+      (links[next] || input).focus();
+    }
+  });
+  window.addEventListener("resize", position);
+  new ResizeObserver(position).observe(document.querySelector("header"));
+}

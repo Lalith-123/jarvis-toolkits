@@ -55,9 +55,9 @@ function words(s) {
 export default async function ({ id, features }, i) {
   if (id === "calculator") {
     let history = [],
-      expr = "",
-      mode = i === 0 ? 0 : [1, 4, 5, 6, 7, 8].includes(i) ? 1 : 2;
-    let initial = [
+      revision = 0,
+      scientific = i > 0 && i !== 3;
+    const initial = [
       "",
       "",
       "",
@@ -72,152 +72,441 @@ export default async function ({ id, features }, i) {
       "[[1,2],[3,4]] * 2",
       "0xff",
     ][i];
-    expr = initial;
-    tabs(
-      features.slice(0, 3),
-      (m, j) => {
-        let input = field("expression", "Expression", expr);
-        input.placeholder = "0";
-        input.oninput = () => (expr = input.value);
-        let out = output(),
-          row = box();
-        let deg = field(
-          "angle",
-          "Angles",
-          "Degrees",
-          ["Degrees", "Radians"],
-          row,
-        );
-        button("Ans", () => append("ans"), row);
-        button(
-          "Clear",
-          () => {
-            expr = input.value = "";
-            show("");
-          },
-          row,
-        );
-        let keys = box("keys");
-        function append(x) {
-          let a = input.selectionStart ?? input.value.length;
-          input.setRangeText(x, a, input.selectionEnd, "end");
-          input.focus();
-          expr = input.value;
-        }
-        async function calc(say = false) {
-          let s = input.value
-            .replace(/factorize\((\d+)\)/g, (_, x) => {
-              let a = [],
-                k = +x;
-              if (k < 2 || k > 1e10)
-                throw Error(
-                  "Choose a positive integer between 2 and 10 billion.",
-                );
-              for (let f = 2; f * f <= k; f++)
-                while (k % f === 0) {
-                  a.push(f);
-                  k /= f;
-                }
-              if (k > 1) a.push(k);
-              return "[" + a.join(",") + "]";
-            })
-            .replace(/×/g, "*")
-            .replace(/÷/g, "/")
-            .replace(/(\d+(?:\.\d+)?)%\s*of\s*/gi, "($1/100)*")
-            .replace(/(\d+)%$/, "($1/100)");
-          if (!s.trim()) return;
-          let result = await evaluate(s, m, deg.value === "Degrees");
-          ans = result.ans;
-          show(
-            result.value +
-              (result.fraction?.includes("/") && !result.fraction.endsWith("/1")
-                ? "   ≈   " + result.fraction
-                : ""),
-          );
-          if (say) speak(result.value);
-          history.unshift(input.value + " = " + result.value);
-          hist.textContent = history.slice(0, 8).join("\n");
-        }
-        let extra = j
-          ? [
-              "⌫",
-              "abs(",
-              "log(",
-              "%",
-              "sin(",
-              "cos(",
-              "tan(",
-              "π",
-              "sqrt(",
-              "^",
-              "log10(",
-              "!",
-              "(",
-              ")",
-              ",",
-              "e",
-            ]
-          : ["(", ")", "%", "⌫"];
-        for (let key of [
-          ...extra,
-          "7",
-          "8",
-          "9",
-          "÷",
-          "4",
-          "5",
-          "6",
-          "×",
-          "1",
-          "2",
-          "3",
-          "-",
-          "0",
-          ".",
-          "=",
-          "+",
-        ])
-          button(
-            key,
-            () =>
-              key === "="
-                ? calc()
-                : key === "⌫"
-                  ? (expr = input.value = input.value.slice(0, -1))
-                  : append(key === "π" ? "pi" : key),
-            keys,
-            key === "=" ? "primary" : /^\d$/.test(key) ? "" : "op",
-          );
-        if (j === 2)
-          line(
-            "Try det([[1,2],[3,4]]), gcd(36,24), 2 + 3i, factorize(24) or 0xff.",
-          );
-        let hist = line(history.join("\n"));
-        hist.style.whiteSpace = "pre-line";
-        input.onkeydown = safe((e) => e.key === "Enter" && calc());
-        window.handle = (s) => {
-          if (
-            !/^(calculate|what is|add |multiply |subtract |divide |\d)/.test(s)
-          )
-            return false;
-          expr = input.value = words(s)
-            .replace(/^(calculate |what is )/, "")
-            .replace(/add (.+) and (.+)/, "$1+$2")
-            .replace(/multiply (.+) (by|and) (.+)/, "$1*$3")
-            .replace(/subtract (.+) from (.+)/, "$2-$1")
-            .replace(/divide (.+) by (.+)/, "$1/$2")
-            .replace(/plus/g, "+")
-            .replace(/minus/g, "-")
-            .replace(/times|multiplied by/g, "*")
-            .replace(/divided by/g, "/")
-            .replace(/percent/g, "%")
-            .replace(/that/g, "ans");
-          safe(calc)(true);
-          return true;
-        };
-      },
-      mode,
+
+    const bar = box("calcBar"),
+      toggle = button("Scientific", () => setMode(!scientific), bar);
+    const deg = field(
+      "angle",
+      "Angles",
+      "Degrees",
+      ["Degrees", "Radians"],
+      bar,
     );
+    const screen = box("calcScreen"),
+      input = node(
+        "input",
+        { id: "expression", placeholder: "0", value: display(initial) },
+        screen,
+      );
+    input.setAttribute("aria-label", "Expression");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setSelectionRange(input.value.length, input.value.length);
+    const out = node("output", { id: "out" }, screen);
+    const pad = box("calcPad"),
+      extra = box("keys science", pad),
+      keys = box("keys", pad);
+    function setMode(on) {
+      scientific = on;
+      toggle.textContent = on ? "Basic" : "Scientific";
+      toggle.setAttribute("aria-label", toggle.textContent);
+      toggle.dataset.tip = on
+        ? "Return to basic calculator"
+        : "Show scientific functions";
+      deg.parentElement.hidden = extra.hidden = !on;
+      pad.classList.toggle("expanded", on);
+    }
+    setMode(scientific);
+    function edited() {
+      revision++;
+      error();
+      out.textContent = "";
+    }
+
+    function display(value) {
+      return value
+        .replace(/[*✕✖·]/g, "×")
+        .replace(/\//g, "÷")
+        .replace(/[−–]/g, "-")
+        .replace(/[xX]/g, (x, pos, str) => {
+          const left = str.slice(0, pos);
+          if (
+            scientific &&
+            (/(?:^|[^0-9.])0$/.test(left) || /(?:^|[^a-z])e$/i.test(left))
+          )
+            return "x";
+          return "×";
+        });
+    }
+    const names =
+      "sin cos tan asin acos atan sqrt cbrt nthRoot abs exp log log10 mod gcd lcm factorize det pi e i ans ln".split(
+        " ",
+      );
+    function allowed(value, partial = false) {
+      if (value.length > 500) return false;
+      let stripped = value.replace(/%\s*of\b/gi, "%").replace(/\bans\b/g, "0");
+      if (!scientific) return /^[0-9+×÷%().\s-]*$/.test(stripped);
+      stripped = stripped
+        .replace(/\b0x[a-f0-9]*/gi, "0")
+        .replace(/\b0b[01]*/g, "0");
+      return (
+        /^[0-9a-zA-Z+×÷%().\s!,π^√∛\[\]-]*$/.test(stripped) &&
+        [...stripped.matchAll(/[a-zA-Z]+/g)].every(
+          ([word], index, all) =>
+            names.includes(word) ||
+            (partial &&
+              index === all.length - 1 &&
+              names.some((n) => n.startsWith(word))),
+        )
+      );
+    }
+    let previous = input.value;
+    function syncInput(event) {
+      const value = display(input.value),
+        caret = input.selectionStart;
+      if (
+        !event?.inputType?.startsWith("delete") &&
+        !allowed(
+          value,
+          event?.inputType === "insertText" && event.data?.length === 1,
+        )
+      ) {
+        input.value = previous;
+        input.setSelectionRange(
+          Math.max(0, caret - (event?.data?.length || 0)),
+          Math.max(0, caret - (event?.data?.length || 0)),
+        );
+        return;
+      }
+      if (value !== input.value) {
+        input.value = value;
+        input.setSelectionRange(caret, caret);
+      }
+      previous = value;
+      edited();
+    }
+    input.oninput = syncInput;
+    deg.onchange = edited;
+    function append(x) {
+      let a = input.selectionStart,
+        b = input.selectionEnd;
+      if (
+        out.textContent &&
+        a === b &&
+        a === input.value.length &&
+        /^(?:\d|\.|ans|pi|e|0x|0b|[a-z0-9]+\()$/.test(x)
+      )
+        a = 0;
+      if (x === "⌫") {
+        if (a === b) a = Math.max(0, a - 1);
+        x = "";
+      }
+      if (x === "Clear") {
+        a = 0;
+        b = input.value.length;
+        x = "";
+      }
+      input.setRangeText(x, a, b, "end");
+      syncInput({
+        inputType: x ? "insertText" : "deleteContentBackward",
+        data: x,
+      });
+      input.scrollLeft = input.scrollWidth;
+    }
+    function key(label, value, parent, cls = "op") {
+      const b = button(
+        label,
+        () => (label === "=" ? calc() : append(value)),
+        parent,
+        cls,
+      );
+      if (value !== label) b.dataset.tip = "Insert " + value;
+    }
+    for (let k of [
+      "sin",
+      "cos",
+      "tan",
+      "ln",
+      "log10",
+      "√",
+      "^",
+      "!",
+      "π",
+      "e",
+      "abs",
+      ",",
+      "gcd",
+      "lcm",
+      "factors",
+      "det",
+      "[",
+      "]",
+      "i",
+      "0x",
+      "0b",
+      "∛",
+      "exp",
+      "mod",
+      "sin⁻¹",
+      "cos⁻¹",
+      "tan⁻¹",
+      "ʸ√x",
+      "x²",
+      "x³",
+      "1÷x",
+      "10ⁿ",
+    ]) {
+      key(
+        k,
+        {
+          "sin⁻¹": "asin(",
+          "cos⁻¹": "acos(",
+          "tan⁻¹": "atan(",
+          "ʸ√x": "nthRoot(",
+          "x²": "^2",
+          "x³": "^3",
+          "1÷x": "^(-1)",
+          "10ⁿ": "10^(",
+          "∛": "cbrt(",
+          exp: "exp(",
+          mod: "mod(",
+          ln: "log(",
+          "√": "sqrt(",
+          π: "pi",
+          factors: "factorize(",
+        }[k] || (/^(sin|cos|tan|log10|abs|gcd|lcm|det)$/.test(k) ? k + "(" : k),
+        extra,
+      );
+    }
+    for (let k of [
+      "Clear",
+      "(",
+      ")",
+      "⌫",
+      "7",
+      "8",
+      "9",
+      "÷",
+      "4",
+      "5",
+      "6",
+      "×",
+      "1",
+      "2",
+      "3",
+      "-",
+      "0",
+      ".",
+      "%",
+      "+",
+    ]) {
+      key(k, k, keys, /^[0-9.]$/.test(k) ? "" : "op");
+    }
+    key("Ans", "ans", keys);
+    key("=", "=", keys, "primary");
+    const historyPanel = node(
+      "section",
+      { className: "calcHistory" },
+      el("work"),
+    );
+    const heading = box("historyHeading", historyPanel);
+    node("h3", { textContent: "History" }, heading);
+    const clearHistory = button(
+      "Clear history",
+      () => {
+        history = [];
+        renderHistory();
+      },
+      heading,
+    );
+    const hist = box("historyList", historyPanel);
+    function insertAnswer(value) {
+      let a = input.selectionStart,
+        b = input.selectionEnd;
+      if (out.textContent && a === b && b === input.value.length) a = 0;
+      const left = input.value.slice(0, a),
+        right = input.value.slice(b);
+      const token = /^-|i$/.test(value) ? "(" + value + ")" : value;
+      const next = left + token + right;
+      if (next.length > 500)
+        return error("The expression is too long to insert this answer.");
+      if (!allowed(next) && !scientific) setMode(true);
+      if (!allowed(next))
+        return error("Choose a position between operators for this answer.");
+      input.setRangeText(token, a, b, "end");
+      syncInput();
+      focusExpression();
+      input.scrollIntoView({ block: "nearest" });
+    }
+    function renderHistory() {
+      hist.replaceChildren();
+      clearHistory.hidden = !history.length;
+      if (!history.length)
+        line(
+          "Select a previous answer to insert it into your calculation.",
+          hist,
+        );
+      for (const { expression, value } of history) {
+        const entry = button(
+          "",
+          () => insertAnswer(value),
+          hist,
+          "historyEntry",
+        );
+        entry.setAttribute(
+          "aria-label",
+          "Insert " + value + " from " + expression,
+        );
+        entry.dataset.tip = "Insert answer at cursor";
+        entry.disabled = /NaN|Infinity/.test(value);
+        entry.addEventListener("mousedown", (e) => e.preventDefault());
+        node("span", { textContent: expression }, entry);
+        node("strong", { textContent: "= " + value }, entry);
+      }
+      hist.scrollTop = 0;
+    }
+    renderHistory();
+    async function calc(say = false) {
+      let s = input.value
+        .replace(/factorize\((\d+)\)/g, (_, x) => {
+          let a = [],
+            k = +x;
+          if (k < 2 || k > 1e10)
+            throw Error("Choose a positive integer between 2 and 10 billion.");
+          for (let f = 2; f * f <= k; f++)
+            while (k % f === 0) {
+              a.push(f);
+              k /= f;
+            }
+          if (k > 1) a.push(k);
+          return "[" + a.join(",") + "]";
+        })
+        .replace(/√/g, "sqrt")
+        .replace(/∛/g, "cbrt")
+        .replace(/π/g, "pi")
+        .replace(/\bln\(/g, "log(")
+        .replace(/×/g, "*")
+        .replace(/÷/g, "/")
+        .replace(/(\d+(?:\.\d+)?)%\s*of\s*/gi, "($1/100)*");
+      if (!s.trim()) return;
+      const stamp = ++revision;
+      let result;
+      try {
+        result = await evaluate(s, "Calculator", deg.value === "Degrees");
+      } catch (e) {
+        if (stamp === revision) throw e;
+        return;
+      }
+      if (stamp !== revision) return;
+
+      input.setSelectionRange(input.value.length, input.value.length);
+      ans = result.ans;
+      show(
+        result.value +
+          (scientific &&
+          result.fraction?.includes("/") &&
+          !result.fraction.endsWith("/1")
+            ? "   ≈   " + result.fraction
+            : ""),
+      );
+      if (say) speak(result.value);
+      history.unshift({ expression: input.value, value: result.value });
+      history.length = Math.min(history.length, 8);
+      renderHistory();
+    }
+    // Keep pointer users on the expression without opening a touch keyboard.
+    const focusExpression = () => input.focus({ preventScroll: true });
+    if (
+      matchMedia("(pointer:fine)").matches &&
+      document.activeElement === document.body
+    )
+      focusExpression();
+    p.addEventListener("click", (e) => {
+      if (
+        e.detail &&
+        e.target.closest("button") &&
+        matchMedia("(pointer:fine)").matches
+      )
+        focusExpression();
+    });
+    document.addEventListener("keydown", (e) => {
+      const { key, target } = e;
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        document.querySelector("dialog[open]") ||
+        target.isContentEditable ||
+        (target !== input &&
+          target.closest("input,textarea,select,[role=combobox]"))
+      )
+        return;
+      if (key === "Enter" && target.closest("button,a,summary")) return;
+      if (key === "Enter" || key === "=") {
+        e.preventDefault();
+        focusExpression();
+        safe(calc)();
+      } else if (
+        key === "Escape" &&
+        (target === input || target === document.body)
+      ) {
+        e.preventDefault();
+        append("Clear");
+      } else if (
+        target !== input &&
+        (key === "Backspace" || /^[a-zA-Z0-9+*/^!%.,()\[\]×÷π-]$/.test(key))
+      ) {
+        e.preventDefault();
+        focusExpression();
+        append(key === "Backspace" ? "⌫" : key);
+      }
+    });
+    input.addEventListener("beforeinput", (e) => {
+      if (
+        e.inputType === "insertText" &&
+        e.data?.length === 1 &&
+        !scientific &&
+        !/^[0-9xX+*/×÷%(). −–-]$/.test(e.data)
+      ) {
+        e.preventDefault();
+        return;
+      }
+      if (
+        e.inputType === "insertText" &&
+        out.textContent &&
+        input.selectionStart === input.value.length &&
+        (/^[0-9.]/.test(e.data || "") ||
+          (scientific &&
+            /^[a-zA-Z]$/.test(e.data || "") &&
+            !/^[xX]$/.test(e.data)))
+      )
+        input.select();
+    });
+    window.handle = (s) => {
+      if (
+        /^(?:open |switch to |show )?(basic|scientific)(?: calculator| mode)?$/.test(
+          s,
+        )
+      ) {
+        setMode(s.includes("scientific"));
+        return true;
+      }
+      if (!/^(calculate|what is|add |multiply |subtract |divide |\d)/.test(s))
+        return false;
+      const spoken = words(s)
+        .replace(/^(calculate |what is )/, "")
+        .replace(/add (.+) and (.+)/, "$1+$2")
+        .replace(/multiply (.+) (by|and) (.+)/, "$1*$3")
+        .replace(/subtract (.+) from (.+)/, "$2-$1")
+        .replace(/divide (.+) by (.+)/, "$1/$2")
+        .replace(/plus/g, "+")
+        .replace(/minus/g, "-")
+        .replace(/times|multiplied by/g, "*")
+        .replace(/divided by/g, "/")
+        .replace(/percent/g, "%")
+        .replace(/that/g, "ans");
+      const value = display(spoken);
+      if (!allowed(value)) {
+        error("Use a mathematical expression.");
+        return true;
+      }
+      previous = input.value = value;
+      edited();
+      safe(calc)(true);
+      return true;
+    };
   } else if (id === "units") {
     let units = {
       Length: {

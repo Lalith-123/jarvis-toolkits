@@ -53,6 +53,31 @@ const state = async (s) =>
     s,
   );
 try {
+  await page.goto(base + "text/");
+  await page.click(".dictateButton");
+  await state("Dictating");
+  assert.equal(await page.textContent("#voice #voicePanel b"), "Dictating");
+  await say("Hello world");
+  await say("Open calculator");
+  await say("new line");
+  await say("More text");
+  await say("Stop dictation");
+  assert.equal(
+    await page.inputValue("#input"),
+    "Hello world Open calculator\nMore text",
+  );
+  assert.ok((await page.textContent("#out")).includes("6 words"));
+  assert.equal(await page.evaluate(() => window.latest), null);
+  await page.goto(base + "notes/");
+  await page.click("#voice");
+  await page.getByText("Enable hands-free", { exact: true }).click();
+  await say("Hey Jarvis, start dictation");
+  await state("Dictating");
+  await say("Buy milk");
+  await say("Hey Jarvis stop dictation");
+  assert.equal(await page.inputValue("#entry"), "Buy milk");
+  await state("Listening for commands");
+  await say("Mic off");
   await page.goto(base);
   assert.equal(await page.evaluate(() => window.starts), 0);
   await page.click("#voiceSettings");
@@ -73,6 +98,7 @@ try {
   await page.click("#voice");
   await page.getByText("Enable hands-free", { exact: true }).click();
   await state("Standby");
+  assert.equal(await page.textContent("#voice #voicePanel b"), "Standby");
   await say("open calculator");
   assert.equal(page.url(), base);
   await say("Hi Jarvis");
@@ -156,13 +182,29 @@ try {
   assert.equal(await page.inputValue("#search"), "image studio");
   await say("open image studio");
   await page.waitForSelector("#format");
+  assert.equal(await page.textContent("nav #example"), "“Compress to 200 KB”");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.isVisible(".jarvisBubble"), true);
+  await page.click("#voice");
+  await page.getByText("Commands", { exact: true }).click();
+  await page.waitForSelector(
+    "dialog[open]:has-text('Control Jarvis by voice')",
+  );
+  await page.fill(".commandGuide input", "dictation");
+  assert.equal(await page.locator(".commandGroups li:visible").count(), 2);
+  await page.screenshot({ path: "release/help-filter.png" });
+  await page.fill(".commandGuide input", "");
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: "release/help-default.png" });
+  await page.click("#close");
   await say("set width to 800");
   assert.equal(await page.inputValue("#w"), "800");
   await say("choose PNG");
   assert.equal(await page.inputValue("#format"), "png");
-  await page.click("#voicePanel button");
+  await page.click("#voice");
+  await page.getByText("Mic off", { exact: true }).click();
   await page.reload();
-  await page.waitForSelector("#panel button");
+  await page.waitForSelector("#modes.studioTabs button");
   assert.equal(await page.evaluate(() => window.starts), 0);
   await page.click("#voiceSettings");
   await page.selectOption("#speechEngine", "browser");

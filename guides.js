@@ -1,9 +1,9 @@
 export const guides = {
   calculator:
-    "For a fraction, enter 1/3 + 1/6. Scientific mode also displays the fraction beside the decimal. Switch to degrees before trying sin(30). Use Ans to insert the previous numeric answer.",
+    "Type an expression or use the keypad. Press Enter or = to calculate and Ans to reuse a numeric answer. Choose Scientific for fractions (1/3 + 1/6), angles (sin(30) in degrees), logarithms, powers and factorials. Try gcd(36,24), lcm(12,18), factorize(24), det([[1,2],[3,4]]), 2 + 3i or 0xff.",
   text: "Paste a paragraph to see its length and reading time immediately. Pick a cleanup or case action and choose Apply. Undo restores the previous transformation. Reading time assumes 200 words per minute.",
   image:
-    "For a 200 KB photo, choose WebP or JPEG, enter 200 as the target and process the image. If the output is still too large, try a smaller width. Leaving height blank preserves the aspect ratio. Keep PNG for lossless transparency.",
+    "Choose multiple images, then select each thumbnail to customize format, quality and dimensions. Convert exports one image. Convert all uses each image’s own settings. Apply settings to all copies the current configuration. SVG embeds a bitmap and PSD is flattened. Auto compression checks decoded pixels and keeps the original file if needed. Balanced and Smaller file allow quality changes. In Edit, drag to crop, choose a ratio or use arrow keys to move the frame. Shift and arrows resize it. Download results individually or as a ZIP. Normal exports are still images without original metadata. Original files retain metadata. Use Animated GIF to combine still images.",
   pdf: "Select PDFs together for a merge. To extract pages, enter a range such as 2-4,7. To put the last page first in a four-page PDF, choose Reorder and enter 4,1-3. Compression rasterizes text, so keep the original.",
   random:
     "Use the coin for a quick decision or select Dice and set the number of sides. For a draw, put one name on each line. Repeated names count as multiple entries. Results are intended for casual use.",

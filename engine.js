@@ -12,6 +12,9 @@ self.onmessage = ({ data: { s, mode, deg, ans } }) => {
     if (deg)
       for (let f of ["sin", "cos", "tan"])
         scope[f] = (x) => Math[f]((x * Math.PI) / 180);
+    if (deg && mode === "Calculator")
+      for (const f of ["asin", "acos", "atan"])
+        scope[f] = (x) => (Math[f](x) * 180) / Math.PI;
     if (mode === "Plot") {
       let f = m.compile(s);
       postMessage(

@@ -265,6 +265,20 @@ export function makeControls({
   window.addEventListener("resize", position);
   function help() {
     modal("Control Jarvis by voice");
+    const guide = node("div", { className: "commandGuide" }, msg);
+    node(
+      "p",
+      { textContent: "Say “Hey Jarvis” to wake me, then speak a command." },
+      guide,
+    );
+    const search = node(
+      "input",
+      { type: "search", placeholder: "Find a command…" },
+      guide,
+    );
+    search.setAttribute("aria-label", "Find a voice command");
+    const groups = node("div", { className: "commandGroups" }, guide);
+    const rows = [];
     for (let [title, s] of [
       [
         "Navigate",
@@ -280,23 +294,50 @@ export function makeControls({
       ],
       [
         "Enter text",
-        "Type hello world · Append more text · Clear text · Read result · Copy result",
+        "Start dictation · New line · Stop dictation · Type hello world · Clear text · Read result · Copy result",
       ],
       [
         "Stay hands-free",
         "Go to sleep · Hey Jarvis · Set standby timeout to 15 minutes · Mic off · Close help",
       ],
     ]) {
-      node("strong", { textContent: title }, msg);
-      node("p", { textContent: s }, msg);
+      const group = node("details", { open: !rows.length }, groups);
+      node("summary", { textContent: title }, group);
+      const list = node("ul", {}, group);
+      const items = s
+        .split(" · ")
+        .map((text) => node("li", { textContent: text }, list));
+      rows.push({ title, group, items });
     }
+    const none = node(
+      "p",
+      {
+        role: "status",
+        textContent: "No matching commands. Try “search” or “text”.",
+        hidden: true,
+      },
+      groups,
+    );
+    search.oninput = () => {
+      const term = search.value.trim().toLowerCase();
+      for (const { title, group, items } of rows) {
+        for (const li of items)
+          li.hidden = !(title + " " + li.textContent)
+            .toLowerCase()
+            .includes(term);
+        group.hidden = items.every((li) => li.hidden);
+        group.open = term ? !group.hidden : group === rows[0].group;
+      }
+      none.hidden = rows.some((row) => !row.group.hidden);
+      groups.scrollTop = 0;
+    };
     node(
       "p",
       {
         textContent:
-          "Choose files and enter passwords manually. Browser permission prompts may require a tap.",
+          "Choose files and enter passwords manually. Your browser may ask for permission.",
       },
-      msg,
+      guide,
     );
   }
   return function route(raw) {

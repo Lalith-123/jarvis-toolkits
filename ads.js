@@ -6,7 +6,7 @@ export function configureAds() {
     let wide = matchMedia("(min-width:1051px)").matches,
       slot = wide ? ads.rail : ads.inline;
     if (!/^\d+$/.test(slot)) return;
-    let container = document.querySelector(wide ? "aside .ad" : "main > .ad");
+    let container = document.querySelector(wide ? ".adRail" : ".adInline");
     if (!container) return;
     container.hidden = false;
     let unit = document.createElement("ins");
