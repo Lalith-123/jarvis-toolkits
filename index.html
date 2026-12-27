@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Free Online Tools for Everyday Tasks | Jarvis Toolkits</title><meta name="description" content="Use free calculators, image and PDF editors, text tools, converters and timers in your browser. No signup or file uploads to our servers."><link rel="canonical" href="https://lalith-123.github.io/jarvis-toolkits/"><meta property="og:title" content="Free Online Tools for Everyday Tasks | Jarvis Toolkits"><meta property="og:description" content="Use free calculators, image and PDF editors, text tools, converters and timers in your browser. No signup or file uploads to our servers."><meta property="og:url" content="https://lalith-123.github.io/jarvis-toolkits/"><link rel="icon" href="./logo.svg"><link rel="stylesheet" href="./assets/style.css"><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Jarvis Toolkits","url":"https://lalith-123.github.io/jarvis-toolkits/","description":"Use free calculators, image and PDF editors, text tools, converters and timers in your browser. No signup or file uploads to our servers."}</script><script type="module" src="./app.js"></script></head>
-<body data-id=""><header><nav><a class="brand" href="./"><svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="12" fill="#6844f5"/><path d="M12 12h16v10a8 8 0 1 1-16 0h5a3 3 0 1 0 6 0v-5H12z" fill="white"/><circle cx="14" cy="14.5" r="2.5" fill="#ffe171"/></svg>Jarvis <span>Toolkits</span></a><a class="navlink active" href="./">
+<body data-id=""><header><nav><a class="brand" href="./"><svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="12" fill="#6844f5"/><path d="M12 12h16v10a8 8 0 1 1-16 0h5a3 3 0 1 0 6 0v-5H12z" fill="white"/><circle cx="14" cy="14.5" r="2.5" fill="#ffe171"/></svg>Jarvis <span>Toolkits</span></a><div class="navLinks"><a class="navlink active" href="./">
 <svg aria-hidden="true"
   class="lucide lucide-layout-grid"
   xmlns="http://www.w3.org/2000/svg"
@@ -49,7 +49,7 @@
   <path d="M3 3v5h5" />
   <path d="M12 7v5l4 2" />
 </svg>
- Recent</a><button id="theme" aria-label="Toggle theme">
+ Recent</a></div><button id="theme" aria-label="Toggle theme">
 <svg aria-hidden="true"
   class="lucide lucide-moon"
   xmlns="http://www.w3.org/2000/svg"
@@ -104,8 +104,8 @@
   <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
   <rect x="9" y="2" width="6" height="13" rx="3" />
 </svg>
-<span>Hello Jarvis</span></button></nav></header>
-<main>
+<span class="jarvisName">Hello Jarvis</span></button></nav></header>
+<div class="pageShell"><main>
 <section class="hero"><img src="art.svg" alt="" fetchpriority="high"><div class="copy"><h1>Everyday tools,<br><em>all in one place.</em></h1><p>Calculate, convert, create and more, right in your browser.</p><div class="search">
 <svg aria-hidden="true"
   class="lucide lucide-search"
@@ -140,7 +140,7 @@
   <rect x="9" y="2" width="6" height="13" rx="3" />
 </svg>
 </button></div></div></section>
-<section id="tools"><div class="heading"><h2>Explore tools</h2><span id="count">85 tools</span><button id="view" aria-label="Change view">
+<div class="directory"><section id="tools"><div class="heading"><h2>Explore tools</h2><span id="count">85 tools</span><button id="view" aria-label="Change view">
 <svg aria-hidden="true"
   class="lucide lucide-list"
   xmlns="http://www.w3.org/2000/svg"
@@ -178,7 +178,7 @@
   <rect width="7" height="7" x="14" y="14" rx="1" />
   <rect width="7" height="7" x="3" y="14" rx="1" />
 </svg>
-</button></div><div class="filters"><button data-filter="0">
+</button></div><button id="categoryPicker" aria-label="Choose category" aria-expanded="false" aria-controls="categoryGrid">All tools</button><div id="categoryGrid" class="filters"><button data-filter="0">
 <svg aria-hidden="true"
   class="lucide lucide-layout-grid"
   xmlns="http://www.w3.org/2000/svg"
@@ -3205,8 +3205,8 @@ Games</button></div></section>
 >
   <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
 </svg>
-</button></article></div><p id="empty" hidden>No matching tools. Try a different term or category.</p><div class="ad" hidden></div>
-<footer>© Jarvis Toolkits <a href="./notices.txt">Libraries</a> <button id="voiceSettings">Voice settings</button><button id="privacy">Privacy & storage</button><button id="clear">Clear local data</button></footer></main>
+</button></article></div><p id="empty" hidden>No matching tools. Try a different term or category.</p></div>
+<footer>© Jarvis Toolkits <a href="./notices.txt">Libraries</a> <button id="voiceSettings">Voice settings</button><button id="privacy">Privacy & storage</button><button id="clear">Clear local data</button></footer><div class="ad adInline"></div></main><div class="ad adRail"></div></div>
 <dialog><button id="close" aria-label="Close">
 <svg aria-hidden="true"
   class="lucide lucide-x"
